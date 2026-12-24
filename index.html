@@ -5,23 +5,103 @@
     <link rel="icon" href="data:," />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pickleball 3D</title>
-    <meta name="claude:search" content="Game pickleball 3D đánh đơn với máy, chơi trên máy tính: WASD để chạy, chuột để ngắm, dink, đánh mạnh, lốp." />
+    <meta name="claude:search" content="Game pickleball 3D đánh đơn với máy, 3 độ khó, chơi trên máy tính: WASD để chạy, chuột để ngắm, dink, đánh mạnh, lốp, luật kitchen." />
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #8fc4e8; }
-      canvas { display: block; cursor: crosshair; }
-      body { color: #fff; font: 600 16px/1.35 "Segoe UI", system-ui, sans-serif; user-select: none; }
-      #hint { position: fixed; inset: 62px 16px auto; text-align: center; pointer-events: none; font-size: 22px; font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 12px #000; }
-      #help { position: fixed; left: 50%; top: 12px; translate: -50% 0; padding: 7px 16px; background: #10202ed9; border-radius: 6px; pointer-events: none; font-size: 15px; white-space: nowrap; }
-      #help b { color: #ffe04a; }
-      #power { position: fixed; left: 0; top: 0; width: 74px; height: 9px; background: #0009; border: 1px solid #fff; pointer-events: none; }
-      #power i { display: block; height: 100%; background: #ffe04a; transform-origin: left; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #e6cfae; }
+      canvas { display: block; }
+      .playing canvas { cursor: none; }
+      body { --ink: #0e1c2c; --ball: #e4f23a; --court: #2a62a3; --kitchen: #7fb0de; color: #fff; font: 600 16px/1.4 "Bahnschrift", "Segoe UI", system-ui, sans-serif; user-select: none; }
       [hidden] { display: none !important; }
+      #loading { position: fixed; inset: 45% 0 auto; text-align: center; color: var(--ink); font-size: 20px; }
+
+      #hud { position: fixed; top: 14px; left: 50%; translate: -50% 0; display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: stretch; background: var(--ink); pointer-events: none; }
+      #hud span { min-width: 104px; padding: 0 16px; align-self: center; white-space: nowrap; }
+      #hud span:first-child { text-align: right; }
+      #hud span::before, #hud span::after { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: 0; background: var(--ball); opacity: 0; }
+      #hud span::before { margin-right: 8px; }
+      #hud span::after { margin-left: 8px; }
+      #hud span:first-child::after, #hud span:last-child::before { display: none; }
+      #hud[data-server="0"] span:first-child::before, #hud[data-server="1"] span:last-child::after { opacity: 1; }
+      #hud b { min-width: 58px; font-size: 38px; line-height: 54px; text-align: center; font-variant-numeric: tabular-nums; background: var(--court); }
+      #hud b + b { border-left: 2px solid #fff; }
+
+      #hint { position: fixed; inset: 80px 16px auto; text-align: center; pointer-events: none; font-size: 24px; text-shadow: 0 1px 2px #000, 0 0 10px #000c; }
+      #hint[data-side="0"] { color: #ffb4a6; }
+      #hint[data-side="1"] { color: var(--ball); }
+      #flaw, #power { position: fixed; left: 0; top: 0; pointer-events: none; }
+      #flaw { padding: 1px 9px; background: #b3341f; font-size: 15px; opacity: 0; }
+      #power { width: 76px; height: 9px; background: #0009; border: 1px solid #fff; }
+      #power i { display: block; height: 100%; background: var(--ball); transform-origin: left; }
+
+      .panel { position: fixed; inset: 0; margin: auto; box-sizing: border-box; width: min(760px, 100% - 24px); height: fit-content; max-height: calc(100% - 24px); overflow: auto; padding: 30px 34px 32px; background: var(--ink); }
+      .panel.small { width: min(440px, 100% - 24px); text-align: center; }
+      h1, h2 { margin: 0; line-height: 1.05; font-weight: 700; }
+      h1 { font-size: 54px; }
+      h2 { font-size: 42px; }
+      .panel p { margin: 10px 0 0; font-weight: 400; font-size: 17px; }
+      .row { display: flex; gap: 10px; margin-top: 20px; }
+      .row button { flex: 1; }
+      button { min-height: 46px; padding: 6px 18px; font: inherit; font-size: 18px; color: var(--ink); background: var(--ball); border: 0; cursor: pointer; }
+      button:hover { background: #f4ff6b; }
+      button.quiet { color: #fff; background: #2b3f55; }
+      button.quiet:hover { background: #3a536e; }
+      button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+      #mute { position: fixed; left: 14px; top: 14px; min-height: 40px; font-size: 15px; background: var(--ink); }
+      .how { display: grid; grid-template-columns: 1fr 190px; gap: 30px; margin-top: 26px; align-items: start; }
+      dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; margin: 0; }
+      dt { color: var(--ball); }
+      dd { margin: 0; font-weight: 400; }
+      svg text { fill: #fff; font-size: 12px; text-anchor: middle; }
+      #slow { margin-top: 18px; padding: 10px 14px; background: #7a2a1c; font-size: 15px; }
+      @media (max-width: 640px) { .how { grid-template-columns: 1fr; } .how svg { display: none; } }
     </style>
   </head>
   <body>
-    <div id="hint">Đang tải…</div>
+    <div id="loading">Đang tải sân…</div>
+    <div id="hud" hidden><span>Bạn</span><b id="mine"></b><b id="theirs"></b><span id="foe"></span></div>
+    <div id="hint" role="status"></div>
+    <div id="flaw"></div>
     <div id="power" hidden><i></i></div>
-    <div id="help"><b>WASD</b> chạy · <b>chuột</b> ngắm · <b>nhấn trái nhanh</b> dink · <b>giữ rồi thả</b> đánh mạnh · <b>nhấn phải</b> lốp</div>
+
+    <section id="menu" class="panel" hidden>
+      <h1>Pickleball</h1>
+      <p>Đấu đơn với máy, ai được 11 điểm và hơn 2 thì thắng. Chọn độ khó để vào trận.</p>
+      <div id="levels" class="row"></div>
+      <div class="how">
+        <div>
+          <dl>
+            <dt>WASD / mũi tên</dt><dd>chạy</dd>
+            <dt>Chuột</dt><dd>ngắm chỗ bóng rơi</dd>
+            <dt>Nhấn trái nhanh</dt><dd>dink, thả bóng ngắn sát lưới</dd>
+            <dt>Giữ trái rồi thả</dt><dd>đánh mạnh, giữ càng lâu càng nhanh</dd>
+            <dt>Nhấn phải</dt><dd>lốp bóng qua đầu</dd>
+            <dt>Esc</dt><dd>tạm dừng</dd>
+          </dl>
+          <p>Kitchen là vùng xanh nhạt sát lưới: chân còn chạm vùng này thì không được đánh bóng chưa nảy. Cú giao và cú trả giao đều phải để bóng nảy một lần rồi mới được đánh.</p>
+        </div>
+        <svg viewBox="0 0 190 236" aria-hidden="true">
+          <rect x="35" y="4" width="120" height="228" fill="#2a62a3" stroke="#fff" stroke-width="2" />
+          <rect x="35" y="80" width="120" height="76" fill="#7fb0de" stroke="#fff" stroke-width="2" />
+          <path d="M95 4v76M95 156v76" stroke="#fff" stroke-width="2" />
+          <path d="M26 118h138" stroke="#0e1c2c" stroke-width="5" />
+          <text x="95" y="103">Kitchen</text>
+          <text x="95" y="141">Kitchen</text>
+          <circle cx="122" cy="222" r="5" fill="#e4f23a" />
+          <path d="M120 212 68 44" stroke="#e4f23a" stroke-width="2" stroke-dasharray="5 5" />
+        </svg>
+      </div>
+      <p id="slow" hidden>Trình duyệt đang không dùng card đồ họa nên game sẽ chậm và mờ. Mở Cài đặt của Chrome hoặc Edge, mục Hệ thống, bật “tăng tốc đồ họa”, rồi mở lại trình duyệt.</p>
+    </section>
+    <section id="pause" class="panel small" hidden>
+      <h2>Tạm dừng</h2>
+      <div class="row"><button id="resume">Chơi tiếp</button><button id="leave" class="quiet">Bỏ trận</button></div>
+    </section>
+    <section id="end" class="panel small" hidden>
+      <h2 id="result"></h2>
+      <p id="final"></p>
+      <div class="row"><button id="again">Chơi lại</button><button id="change" class="quiet">Đổi độ khó</button></div>
+    </section>
+    <button id="mute" class="quiet">Tắt tiếng</button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -52,8 +52,8 @@ export function createEffects(scene: THREE.Scene) {
       if (e.type === 'hit') {
         heat = clamp((e.speed - 9) / (SMASH_SPEED - 9), 0, 1);
         const smash = e.speed >= SMASH_SPEED;
-        burst(ball, smash ? 34 : 8, smash ? 3.4 : 1.5);
-        if (smash) shake = 1;
+        burst(ball, smash ? 22 : 7, smash ? 3 : 1.4);
+        if (smash) shake = 0.6;
       }
       if (e.type === 'bounce') Object.assign(waves[nextWave++ % RINGS], { x: ball.x, z: ball.z, life: 1 });
       if (e.type === 'net') burst(ball, 6, 0.8);

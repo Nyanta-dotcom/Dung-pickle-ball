@@ -6,7 +6,7 @@ const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.
 /** Màu tòa nhà VNUK, lấy theo ảnh trên vnuk.udn.vn. */
 const MINT = '#a9cdbd';
 const BAND = '#66768a';
-const HAZE = new THREE.Color(0xb9d6ea);
+const HAZE = new THREE.Color(0xe6cfae);
 
 const NOISE = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -14,7 +14,7 @@ const NOISE = `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 6; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }`;
 
-/** Vẽ bầu trời ban ngày một lần vào ảnh, lúc chơi chỉ việc dán ảnh nên rất nhẹ. */
+/** Vẽ bầu trời buổi chiều một lần vào ảnh, lúc chơi chỉ việc dán ảnh nên rất nhẹ. */
 function paintSky(renderer: THREE.WebGLRenderer) {
   const target = new THREE.WebGLRenderTarget(2048, 1024, { generateMipmaps: false, type: THREE.HalfFloatType });
   target.texture.wrapS = THREE.RepeatWrapping;
@@ -23,18 +23,18 @@ function paintSky(renderer: THREE.WebGLRenderer) {
     fragmentShader: `varying vec2 vUv; ${NOISE}
       void main() {
         float az = (vUv.x - 0.5) * 6.2832, h = vUv.y;
-        vec3 sky = mix(vec3(0.70, 0.84, 0.93), vec3(0.30, 0.55, 0.86), smoothstep(0.0, 0.28, h));
-        sky = mix(sky, vec3(0.13, 0.32, 0.68), smoothstep(0.25, 1.0, h));
+        vec3 sky = mix(vec3(0.98, 0.80, 0.58), vec3(0.42, 0.62, 0.86), smoothstep(0.0, 0.28, h));
+        sky = mix(sky, vec3(0.17, 0.35, 0.68), smoothstep(0.25, 1.0, h));
         // Mây trắng. Chỗ nối hai đầu ảnh nằm sau lưng người chơi.
         vec2 p = vec2(az * 2.2, h * 8.0);
         vec2 warp = vec2(fbm(p * 1.3 + 4.0), fbm(p * 1.3 + 9.0));
         float n = fbm(p + warp * 0.8);
         float lit = fbm(p + warp * 0.8 + vec2(0.10, 0.18));
         float cloud = smoothstep(0.47, 0.66, n) * smoothstep(0.9, 0.35, h);
-        sky = mix(sky, mix(vec3(0.68, 0.76, 0.85), vec3(0.97, 0.97, 0.95), clamp((n - lit) * 5.0 + 0.6, 0.0, 1.0)), cloud * 0.9);
+        sky = mix(sky, mix(vec3(0.72, 0.70, 0.76), vec3(1.0, 0.92, 0.80), clamp((n - lit) * 5.0 + 0.6, 0.0, 1.0)), cloud * 0.9);
         // Dãy núi mờ phía xa, như bán đảo Sơn Trà nhìn từ Đà Nẵng.
         float ridge = 0.030 + 0.035 * fbm(vec2(az * 2.4 + 3.0, 1.0)) * smoothstep(-0.2, 0.8, az);
-        sky = mix(sky, vec3(0.46, 0.62, 0.70), smoothstep(0.003, -0.003, h - ridge));
+        sky = mix(sky, vec3(0.62, 0.62, 0.66), smoothstep(0.003, -0.003, h - ridge));
         gl_FragColor = vec4(pow(sky, vec3(2.0)), cloud);
       }`,
     depthTest: false,
@@ -60,7 +60,7 @@ function canvasTexture(w: number, h: number, paint: (c: CanvasRenderingContext2D
   return map;
 }
 
-/** Sân trường VNUK (Đại học Đà Nẵng) một ngày nắng. Phong cảnh dựng gọn lại, không đúng tỉ lệ thật. */
+/** Sân trường VNUK (Đại học Đà Nẵng) một chiều nắng. Phong cảnh dựng gọn lại, không đúng tỉ lệ thật. */
 export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   // Phong cảnh chỉ để nhìn, dùng dãy số cố định để lần nào cũng giống nhau.
   let seed = 11;
@@ -96,7 +96,7 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   }
   const solid = (color: number, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   /** Mặt nhà ở xa: ảnh vẽ sẵn cả sáng tối, không tính đèn. */
-  const painted = (map: THREE.Texture, shade = 1) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(shade) });
+  const painted = (map: THREE.Texture, shade = 1) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(shade * 1.08, shade, shade * 0.88) });
 
   // Tòa nhà: tháp cầu thang kín xanh bạc hà kẻ sọc xám, khối kính bên phải, hai khối thấp hai bên.
   const wall = (w: number, h: number, floors: number, draw?: (c: CanvasRenderingContext2D, floor: number) => void) =>
@@ -289,7 +289,7 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   for (const [x, z] of [[-30, -46], [31, -47], [-38, -36], [39, -34], [-27, -20], [28, -18]]) tree(x, z, 7, 6, 0.06, 44);
   // Hàng rào cây thấp trước tòa nhà
   for (let x = -20; x <= 20; x += 0.9) if (Math.abs(x - 7.9) > 3) card(x, 0.7 + rnd() * 0.3, -38.5, 1.9, 0.45 + rnd() * 0.35, 0.05);
-  const foliage = add(mergeGeometries(cards), new THREE.MeshBasicMaterial({ map: leaves, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide }));
+  const foliage = add(mergeGeometries(cards), new THREE.MeshBasicMaterial({ map: leaves, color: 0xffeccb, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide }));
   foliage.receiveShadow = false;
   add(mergeGeometries(wood), solid(0x6d5a48, 0.95));
 

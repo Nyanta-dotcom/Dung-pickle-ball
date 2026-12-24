@@ -19,6 +19,7 @@ export type View = {
   hits: number; // tăng mỗi khi người này đánh trúng
   force: number; // m/s, tốc độ cú vừa đánh
   hitAt: Vec; // chỗ vừa chạm bóng
+  offer: boolean; // tay trái đang nâng bóng chờ giao
   over: boolean; // pha bóng đã xong
   happy: boolean;
 };

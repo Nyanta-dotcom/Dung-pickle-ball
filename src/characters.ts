@@ -186,6 +186,7 @@ const RELAXED = leftHand([0.3, 0.45, -1], [-0.75, 0.75, 0.1]);
 const HANGING = new THREE.Quaternion().setFromRotationMatrix(
   new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -0.866, -0.5), new THREE.Vector3(0, -0.5, 0.866), new THREE.Vector3(-1, 0, 0)),
 );
+const OFFER_FACING = leftHand([0.45, 0.05, -1], [0, -1, 0]).premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI)); // ngửa lòng bàn tay nâng bóng
 const RELAXED_FACING = RELAXED.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI));
 
 /** Người hoàn chỉnh, dùng cho cả hai bên. shirt: màu nhuộm áo. */
@@ -246,6 +247,8 @@ export async function createPerson(shirt: string, accent: number) {
   let held = 0; // 0: vợt theo vật lý, 1: vợt theo tay trong lúc ăn mừng
   let time = 0;
   let crouch = 0.1;
+  let offer = 0;
+  const palm = new THREE.Vector3();
 
   function walk(dt: number, wide: number) {
     const busy = legs.some((l) => l.t < 1);
@@ -352,6 +355,13 @@ export async function createPerson(shirt: string, accent: number) {
       // Tay trái giữ thăng bằng, giơ lên khi ăn mừng.
       left.position.set(pos.x + 0.2 - yaw * 0.12 + deep * 0.1, height * (0.57 + over * pull * 0.35) + pull * 0.08 - deep * 0.12, pos.z + 0.4 + yaw * 0.12);
       left.quaternion.copy(RELAXED_FACING);
+      // Chờ giao thì tay trái nâng bóng.
+      offer += ((v.offer ? 1 : 0) - offer) * (1 - Math.exp(-dt * 12));
+      if (offer > 0.001) {
+        if (v.offer) palm.set(ball.x, ball.y - 0.07, ball.z - 0.045);
+        left.position.lerp(palm, offer);
+        left.quaternion.slerp(OFFER_FACING, offer);
+      }
       if (held > 0) {
         goal.set(pos.x + (happy ? 0.38 : 0.26), happy ? height * 1.08 + hop - Math.sin(time * 13) * 0.05 : height * 0.4, pos.z + (happy ? 0.1 : 0.2));
         left.position.lerp(goal, held);

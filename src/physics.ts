@@ -6,10 +6,12 @@ export type Point = { x: number; z: number };
 export type Side = 0 | 1;
 export type Ball = { pos: Vec; vel: Vec };
 export type Kind = 'dink' | 'drive' | 'lob';
+export type Flaw = 'early' | 'late' | 'far' | 'run';
 export type GameEvent =
   | { type: 'bounce'; side: Side; x: number; z: number; speed: number }
   | { type: 'net'; side: Side; speed: number }
-  | { type: 'hit'; side: Side; kind: Kind; speed: number };
+  /** volley: đánh khi bóng chưa nảy. flaw: lý do chính khiến cú đánh kém chính xác. */
+  | { type: 'hit'; side: Side; kind: Kind; speed: number; volley: boolean; flaw: Flaw | null };
 
 export const sign = (side: Side) => (side === 0 ? 1 : -1);
 export const other = (side: Side): Side => (side === 0 ? 1 : 0);

@@ -5,12 +5,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { createArena } from './arena.ts';
 import { createPerson } from './characters.ts';
-import { BALL_R, C, CHARGE, COURT, HIT_Y } from './constants.ts';
+import { BALL_R, C, CHARGE, COURT, HIT_Y, SERVE } from './constants.ts';
 import { createEffects } from './effects.ts';
-import { clamp, inCourt, predictPath, sign, type GameEvent, type Sample, type Side, type Vec } from './physics.ts';
-import { atHand, canHit, gapTo, inKitchen, type Intent, type Player } from './player.ts';
+import { clamp, predictPath, sign, type GameEvent, type Sample, type Side, type Vec } from './physics.ts';
+import { atHand, canHit, gapTo, inKitchen, landsIn, type Intent, type Player } from './player.ts';
 import { createGovernor, LEVELS, START_LEVEL } from './quality.ts';
-import type { Game } from './rules.ts';
+import { serveAim, type Game } from './rules.ts';
 import type { View } from './stroke.ts';
 
 const BALL_SCALE = 1.4; // vẽ bóng to hơn thật cho dễ nhìn
@@ -19,7 +19,7 @@ const PEOPLE = [
   { shirt: '#ffffff', accent: 0xe5262f },
 ];
 const makeView = (): View => ({
-  x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, over: false, happy: false,
+  x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, offer: false, over: false, happy: false,
 });
 
 export async function createScene(canvas: HTMLCanvasElement) {
@@ -40,9 +40,9 @@ export async function createScene(canvas: HTMLCanvasElement) {
   scene.add(arena.sky);
   pmrem.dispose();
 
-  const haze = new THREE.HemisphereLight(0xcfe6ff, 0x9a8f7c);
-  const sun = new THREE.DirectionalLight(0xfff1d6, 2.1);
-  sun.position.set(-6.4, 13, 6.8);
+  const haze = new THREE.HemisphereLight(0xffe6c8, 0x9a8f7c);
+  const sun = new THREE.DirectionalLight(0xffd59a, 2.7); // nắng chiều, thấp và vàng
+  sun.position.set(-10.5, 9.5, 5.5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 32 });
@@ -141,10 +141,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
   const software = /swiftshader|llvmpipe|basic render|software/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '');
   setLevel(software ? 0 : START_LEVEL);
 
-  const eye = new THREE.Vector3(0, 4.4, 11.4);
-  const ray = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
-  const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const eye = new THREE.Vector3(0, 4.5, 11.4);
   const spot = new THREE.Vector3();
   const screen = { x: 0, y: 0 };
   let path: Sample[] = [];
@@ -155,10 +152,11 @@ export async function createScene(canvas: HTMLCanvasElement) {
   const turn = (to: Vec, v: Vec, side: Side) => Object.assign(to, { x: -v.x * sign(side), y: v.y, z: -v.z * sign(side) });
 
   /** Chỗ người này sẽ chạm bóng nếu cứ đứng đây, theo đúng cách player.ts chọn lúc vung. */
-  function findContact(p: Player, side: Side) {
+  function findContact(p: Player, side: Side, noVolley: boolean) {
     let before = Infinity;
     let last: Sample | null = null;
     for (const s of path) {
+      if (noVolley && s.bounces === 0) continue;
       if (s.time < age || s.pos.z * sign(side) < 0 || s.bounces > 1) continue;
       const gap = gapTo(p, s.pos);
       const inside = gap < C.reach && s.pos.y > HIT_Y.min && s.pos.y < HIT_Y.max;
@@ -176,23 +174,21 @@ export async function createScene(canvas: HTMLCanvasElement) {
     const s = -sign(side);
     Object.assign(v, { x: p.pos.x * s, z: p.pos.z * s, vx: p.vel.x * s, vz: p.vel.z * s });
     turn(v.ball, w.ball.pos, side);
-    const c = w.live && w.lastHit !== side ? findContact(p, side) : null;
-    v.contact = c && turn(v.contact ?? { x: 0, y: 0, z: 0 }, c.pos, side);
-    v.left = c ? c.time - age : 9;
-    v.ready = p.held > 0 || p.shot !== null;
+    const serving = g.state === 'serve' && w.server === side;
+    const c = w.live && w.lastHit !== side ? findContact(p, side, w.hits <= 2) : null;
+    const at = serving && g.toss ? w.ball.pos : c?.pos;
+    v.contact = at ? turn(v.contact ?? { x: 0, y: 0, z: 0 }, at, side) : null;
+    v.left = serving ? SERVE.toss - g.toss : c ? c.time - age : 9;
+    v.ready = p.held > 0 || p.shot !== null || (serving && g.toss > 0);
+    v.offer = serving && g.toss < SERVE.toss * 0.6;
     v.charge = Math.min(1, p.shot?.power || p.held / CHARGE);
-    v.over = g.state === 'point' && g.timer > 0.3;
+    v.over = (g.state === 'point' && g.timer > 0.3) || g.state === 'win' || g.state === 'lose';
     v.happy = g.loser !== side;
     people[side].update(v, dt, side === 0);
   }
 
   return {
-    /** Điểm chuột đang chỉ trên mặt sân; chỉ lên trời thì trả về điểm xa. */
-    pick(mouse: { x: number; y: number }) {
-      ray.setFromCamera(pointer.set(mouse.x, mouse.y), camera);
-      if (!ray.ray.intersectPlane(floor, spot)) spot.set(ray.ray.direction.x * 20, 0, -20);
-      return spot;
-    },
+    software,
     /** Gọi sau mỗi bước mô phỏng. */
     note(g: Game, events: GameEvent[]) {
       for (const e of events) {
@@ -215,14 +211,15 @@ export async function createScene(canvas: HTMLCanvasElement) {
 
       age += dt;
       if (pathId !== w.hitId) {
-        if (g.state === 'rally' && g.timer <= dt) effects.clear(pos); // quả mới phát
         pathId = w.hitId;
         path = predictPath(w.ball);
         age = 0;
       }
       drawPerson(g, 0, dt);
       drawPerson(g, 1, dt);
-      const shake = effects.update(pos, dt, true);
+      const holding = g.state === 'serve' || g.state === 'menu';
+      if (holding) effects.clear(pos);
+      const shake = effects.update(pos, dt, !holding);
 
       ball.position.copy(pos);
       shadow.position.set(pos.x, 0.022, pos.z);
@@ -233,9 +230,13 @@ export async function createScene(canvas: HTMLCanvasElement) {
       landing.visible = !!land && land.z > 0;
       if (land) {
         landing.position.set(land.x, 0.02, land.z);
-        landing.material.color.set(inCourt(land.x, land.z) ? 0xffdf3f : 0xff4030);
+        landing.material.color.set(landsIn(w, land.x, land.z) ? 0xffdf3f : 0xff4030);
       }
-      aim.position.set(intent.aim.x, 0.022, intent.aim.z);
+      const target = g.state === 'serve' && w.server === 0 ? serveAim(w, intent.aim) : intent.aim;
+      aim.visible = g.state === 'serve' || g.state === 'rally' || g.state === 'point';
+      aim.position.set(target.x, 0.022, target.z);
+      aim.scale.setScalar(clamp((eye.z - target.z) / 10, 1, 1.7)); // ở xa thì to hơn cho dễ thấy
+      aim.material.color.set(target.z > -COURT.kitchen ? 0x8dff9a : 0xffffff); // xanh lá: đang ngắm vào kitchen
       const now = canHit(w, 0);
       reach.position.set(me.pos.x, 0.018, me.pos.z);
       reach.scale.setScalar(C.reach);

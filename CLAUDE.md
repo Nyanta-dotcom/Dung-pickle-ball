@@ -21,10 +21,11 @@ Thắng được bằng cả hai cách: kiên nhẫn dink sát lưới, hoặc �
 ## Tọa độ
 Mét. x sang phải, y lên, z về phía người chơi. Lưới ở z = 0. Người chơi (bên 0) ở z > 0, máy (bên 1) ở z < 0.
 
+## Cân bằng (đo bằng máy đấu máy)
+- Người bị ép (với xa, đang chạy, vung sớm/muộn) đánh ra bóng bổng và chậm (`C.popup`), nên điểm đến từ cú kết thúc chứ không từ may rủi.
+- Máy dink lâu thì mất kiên nhẫn (`patience`). Đổi số trong `constants.ts` xong phải chạy `npm test`: test cuối kiểm tra mức khó, hai lối chơi, và việc lúc nào cũng đánh hết lực thì thua.
+- Chuột ứng thẳng với nửa sân đối thủ (`input.ts`), không chiếu qua camera, để dấu ngắm không trôi khi chạy.
+- `AudioContext` phải tạo ở `RATE` 44100; loa 48000 Hz từng làm game đứng.
+
 ## Giai đoạn
-Build + test đạt rồi mới commit. DỪNG sau giai đoạn 2, người dùng đồng ý mới làm tiếp.
-1. Dự án và file này
-2. Sân, vật lý, di chuyển, 3 loại cú, máy mức Dễ, dấu hiệu đọc tình huống, bảng ?debug (bóng hỏng thì phát quả mới)
-3. Giao bóng, toàn bộ luật, một trận hoàn chỉnh
-4. Máy 3 mức, cân bằng dink và đánh mạnh
-5. Âm thanh, đồ họa, hiệu ứng, giao diện hoàn chỉnh
+Cả 5 giai đoạn trong yêu cầu đã xong. Build + test đạt rồi mới commit.

@@ -1,5 +1,5 @@
 import { COURT } from './constants.ts';
-import { clamp, type Point } from './physics.ts';
+import { clamp, lerp, type Point } from './physics.ts';
 import { makeIntent } from './player.ts';
 
 const MOVE: Record<string, [number, number]> = {
@@ -11,8 +11,6 @@ export function createInput(area: HTMLElement) {
   const intent = makeIntent(0);
   const keys = new Set<string>();
   const queue: { time: number; button: 'hold' | 'lob'; down: boolean }[] = [];
-  /** Vị trí chuột, -1 tới 1. */
-  const mouse = { x: 0, y: 0.1 };
 
   const steer = () => {
     const move: Point = { x: 0, z: 0 };
@@ -32,9 +30,11 @@ export function createInput(area: HTMLElement) {
     keys.delete(e.code);
     steer();
   });
+  /** Cả màn hình ứng thẳng với nửa sân đối thủ, nên dấu ngắm đứng yên khi camera chạy và gần hay xa đều dễ ngắm như nhau. */
   addEventListener('mousemove', (e) => {
-    mouse.x = (e.clientX / innerWidth) * 2 - 1;
-    mouse.y = 1 - (e.clientY / innerHeight) * 2;
+    const across = (e.clientX / innerWidth) * 2 - 1;
+    const down = (e.clientY / innerHeight - 0.08) / 0.7;
+    intent.aim = { x: clamp(across * 1.35, -1, 1) * COURT.halfW, z: -lerp(COURT.halfL, 0.5, clamp(down, 0, 1)) };
   });
   const press = (e: MouseEvent, down: boolean) => {
     if (e.button === 0 || e.button === 2) queue.push({ time: e.timeStamp, button: e.button ? 'lob' : 'hold', down });
@@ -45,10 +45,6 @@ export function createInput(area: HTMLElement) {
 
   return {
     intent,
-    mouse,
-    aimAt(x: number, z: number) {
-      intent.aim = { x: clamp(x, -COURT.halfW, COURT.halfW), z: clamp(z, -COURT.halfL, -0.4) };
-    },
     /** Áp dụng nút chuột theo đúng lúc bấm, mỗi bước một lần, nên máy chậm vẫn phân biệt được nhấn nhanh và giữ. */
     advance(time: number) {
       if (queue.length && queue[0].time <= time) {
