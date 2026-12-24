@@ -1,0 +1,126 @@
+import { ARMED, C, CHARGE, COURT, FLIGHT_DIST, FOOT_R, HIT_Y, HOME, STEP, TAP } from './constants.ts';
+import { clamp, lerp, random, sign, solveShot, type Ball, type GameEvent, type Kind, type Point, type Side, type Vec } from './physics.ts';
+
+/** Ý định của người chơi hoặc máy. Hai bên dùng chung kiểu này, nên máy không làm được gì hơn người. */
+export type Intent = {
+  move: Point; // hướng chạy, độ dài tối đa 1
+  aim: Point; // điểm ngắm trên sân đối thủ
+  hold: boolean; // chuột trái đang giữ
+  lob: boolean; // chuột phải đang giữ
+};
+export const makeIntent = (side: Side): Intent => ({ move: { x: 0, z: 0 }, aim: { x: 0, z: -sign(side) * 4 }, hold: false, lob: false });
+
+export type Player = {
+  pos: Point;
+  vel: Point;
+  held: number; // giây đã giữ chuột trái, 0 là không giữ
+  lobbing: boolean; // chuột phải ở bước trước
+  shot: { kind: Kind; power: number; age: number } | null; // cú đánh đang sẵn sàng
+  gap: number; // khoảng cách tới bóng ở bước trước
+  speed: number; // lần tốc độ chạy
+  error: number; // lần sai số
+};
+export type World = {
+  ball: Ball;
+  players: [Player, Player];
+  lastHit: Side;
+  hitId: number; // tăng sau mỗi cú đánh
+  bounces: number; // số lần nảy từ cú đánh cuối
+  live: boolean; // false: pha đã xong, vợt không chạm được bóng
+  seed: number;
+};
+
+export const makePlayer = (side: Side): Player => ({
+  pos: { x: 0, z: sign(side) * HOME.back }, vel: { x: 0, z: 0 }, held: 0, lobbing: false, shot: null, gap: Infinity, speed: 1, error: 1,
+});
+
+export const inKitchen = (p: Player) => Math.abs(p.pos.z) - FOOT_R <= COURT.kitchen && Math.abs(p.pos.x) - FOOT_R <= COURT.halfW;
+export const gapTo = (p: Player, ball: Vec) => Math.hypot(ball.x - p.pos.x, ball.z - p.pos.z);
+/** Bóng đang ở bên mình, trong tầm với, và tới lượt mình đánh. */
+export const canHit = (w: World, side: Side) =>
+  w.live && w.lastHit !== side && w.bounces < 2 && w.ball.pos.z * sign(side) > 0 && w.ball.pos.y > HIT_Y.min && w.ball.pos.y < HIT_Y.max && gapTo(w.players[side], w.ball.pos) < C.reach;
+
+function move(p: Player, side: Side, want: Point) {
+  const size = Math.max(1, Math.hypot(want.x, want.z));
+  const top = C.run * p.speed;
+  const dx = (want.x / size) * top - p.vel.x;
+  const dz = (want.z / size) * top - p.vel.z;
+  const rate = want.x || want.z ? C.accel : C.brake;
+  const k = Math.min(1, (rate * STEP) / (Math.hypot(dx, dz) || 1));
+  p.vel.x += dx * k;
+  p.vel.z += dz * k;
+  p.pos.x += p.vel.x * STEP;
+  p.pos.z += p.vel.z * STEP;
+  const s = sign(side);
+  const stop = { x: clamp(p.pos.x, -5.2, 5.2), z: s * clamp(p.pos.z * s, FOOT_R + 0.15, 10) };
+  if (stop.x !== p.pos.x) p.vel.x = 0;
+  if (stop.z !== p.pos.z) p.vel.z = 0;
+  Object.assign(p.pos, stop);
+}
+
+/** Nút bấm thành cú đánh sẵn sàng: nhấn nhanh là dink, giữ rồi thả là đánh mạnh, chuột phải là lốp. */
+function arm(p: Player, i: Intent) {
+  if (p.shot && (p.shot.age += STEP) > ARMED) p.shot = null;
+  if (i.hold) p.held += STEP;
+  else if (p.held > 0) {
+    p.shot = p.held < TAP ? { kind: 'dink', power: 0, age: 0 } : { kind: 'drive', power: clamp((p.held - TAP) / (CHARGE - TAP), 0, 1), age: 0 };
+    p.held = 0;
+  }
+  if (i.lob && !p.lobbing) p.shot = { kind: 'lob', power: 0, age: 0 };
+  p.lobbing = i.lob;
+}
+
+/** Giây bay mong muốn. Dink và lốp đổi theo căn bậc hai quãng đường, đánh mạnh thì giữ nguyên tốc độ. */
+export function flightTime(kind: Kind, power: number, dist: number) {
+  const far = dist / FLIGHT_DIST[kind];
+  if (kind === 'drive') return lerp(C.driveSlow, C.driveFast, power) * far;
+  return (kind === 'dink' ? C.dinkTime : C.lobTime) * Math.sqrt(far);
+}
+
+/** Vận tốc cú đánh chưa có sai số. Trợ lực kéo dài thời gian bay vừa đủ qua lưới, nhưng chỉ tới một mức. */
+export function planShot(from: Vec, aim: Point, kind: Kind, power: number): { vel: Vec; clear: boolean } {
+  const time = flightTime(kind, power, Math.hypot(aim.x - from.x, aim.z - from.z));
+  let shot = solveShot(from, aim, time);
+  const most = 1 + C.stretch * C.assist;
+  for (let k = 1.04; !shot.clear && k <= most; k += 0.04) shot = solveShot(from, aim, time * k);
+  return shot;
+}
+
+const ERROR = { dink: 'errorDink', drive: 'errorDrive', lob: 'errorLob' } as const;
+const wobble = (w: World) => random(w) + random(w) + random(w) - 1.5; // gần giống phân bố chuông, trong khoảng -1,5 tới 1,5
+
+function strike(w: World, side: Side, aim: Point, events: GameEvent[]) {
+  const p = w.players[side];
+  const { kind, power, age } = p.shot!;
+  const { pos, vel } = w.ball;
+  const shot = planShot(pos, aim, kind, power);
+  // Sớm: thả nút lâu rồi bóng mới tới. Muộn: bóng đã trôi ra sau lưng.
+  const early = age / ARMED;
+  const late = clamp(((pos.z - p.pos.z) * sign(side)) / 0.8, 0, 1);
+  const far = clamp(gapTo(p, pos) / C.reach, 0, 1) ** 3;
+  const run = Math.hypot(p.vel.x, p.vel.z) / C.run;
+  const spread =
+    C[ERROR[kind]] * p.error * (1 - 0.7 * C.assist) * (1 + C.errorTiming * Math.max(early ** 2, late) + C.errorReach * far + C.errorRun * run) * Math.hypot(shot.vel.x, shot.vel.y, shot.vel.z);
+  Object.assign(vel, { x: shot.vel.x + wobble(w) * spread, y: shot.vel.y + wobble(w) * spread, z: shot.vel.z + wobble(w) * spread });
+  launched(w, side);
+  p.shot = null;
+  events.push({ type: 'hit', side, kind, speed: Math.hypot(vel.x, vel.y, vel.z) });
+}
+
+export function launched(w: World, side: Side) {
+  w.lastHit = side;
+  w.hitId++;
+  w.bounces = 0;
+}
+
+/** Chạy, rồi vung nếu đang sẵn sàng. Vợt chờ bóng tới gần nhất mới vung, không với ngay khi bóng vừa vào tầm. */
+export function stepPlayer(w: World, side: Side, i: Intent, events: GameEvent[]) {
+  const p = w.players[side];
+  move(p, side, i.move);
+  arm(p, i);
+  const gap = gapTo(p, w.ball.pos);
+  const leaving = gap >= p.gap || (p.shot !== null && p.shot.age > ARMED - STEP * 2);
+  p.gap = gap;
+  if (!p.shot || !canHit(w, side) || !leaving) return;
+  strike(w, side, i.aim, events);
+}

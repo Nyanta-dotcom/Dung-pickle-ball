@@ -2,8 +2,7 @@ import { defineConfig } from 'vite';
 
 /** Gộp mọi thứ vào một index.html duy nhất để bấm đúp là chơi, không cần máy chủ. */
 export default defineConfig({
-  assetsInclude: ['**/*.glb'],
-  build: { assetsInlineLimit: Infinity, chunkSizeWarningLimit: 5000 },
+  build: { chunkSizeWarningLimit: 5000 },
   plugins: [
     {
       name: 'mot-tep',
