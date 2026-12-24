@@ -1,5 +1,5 @@
 import { clamp, type GameEvent } from './physics.ts';
-import { applause, chime, courtBounce, echo, netBrush, paddleHit, RATE, voices, type Tier } from './synth.ts';
+import { applause, campus, chime, courtBounce, echo, footstep, netBrush, paddleHit, RATE, voices, type Tier } from './synth.ts';
 
 /** Lực đánh chọn mức tiếng: dink nhẹ, đánh mạnh to và có tiếng nổ. */
 const tierOf = (speed: number): Tier => (speed >= 16 ? 3 : speed >= 11.5 ? 2 : speed >= 7.5 ? 1 : 0);
@@ -10,7 +10,7 @@ export function createAudio() {
   let master: GainNode;
   let room: ConvolverNode;
   let muted = false;
-  let bank: { hit: AudioBuffer[][]; bounce: AudioBuffer[][]; net: AudioBuffer[]; point: AudioBuffer[]; groan: AudioBuffer[]; cheer: AudioBuffer[]; clap: AudioBuffer[] };
+  let bank: { hit: AudioBuffer[][]; bounce: AudioBuffer[][]; net: AudioBuffer[]; point: AudioBuffer[]; step: AudioBuffer[]; groan: AudioBuffer[]; cheer: AudioBuffer[]; clap: AudioBuffer[] };
 
   /** Trình duyệt chỉ cho phát tiếng sau lần nhấn đầu tiên. */
   function start() {
@@ -45,6 +45,7 @@ export function createAudio() {
       bounce: tiers.map((t) => takes(4, () => courtBounce(t, r))),
       net: takes(3, () => netBrush(r)),
       point: takes(1, () => chime(r)),
+      step: takes(6, () => footstep(r)),
       groan: [],
       cheer: [],
       clap: [],
@@ -55,6 +56,17 @@ export function createAudio() {
       () => bank.cheer.push(wrap(voices(r, 1.5, 9, 1))),
       () => bank.clap.push(wrap(applause(r, 2.6, 26), applause(r, 2.6, 26))),
     ];
+    slow.push(() => {
+      const air = context.createBufferSource();
+      const level = context.createGain();
+      air.buffer = wrap(campus(r, 16), campus(r, 16));
+      air.loop = true;
+      level.gain.setValueAtTime(0, context.currentTime);
+      level.gain.linearRampToValueAtTime(0.13, context.currentTime + 3);
+      air.connect(level).connect(master);
+      air.start();
+      return 0;
+    });
     const work = () => {
       slow.shift()!();
       if (slow.length) setTimeout(work, 60);
@@ -81,6 +93,10 @@ export function createAudio() {
 
   addEventListener('pointerdown', start);
   addEventListener('keydown', start);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) void ctx?.suspend();
+    else void ctx?.resume();
+  });
 
   return {
     toggleMute() {
@@ -95,6 +111,9 @@ export function createAudio() {
       if (e.type === 'hit') play(bank.hit[tier], far, x, 0.1 + tier * 0.09);
       else if (e.type === 'bounce') play(bank.bounce[tier], far * 0.8, x, 0.08);
       else play(bank.net, clamp(e.speed / 6, 0.3, 1), x, 0.05);
+    },
+    onStep(side: number, x: number) {
+      if (ctx) play(bank.step, side ? 0.16 : 0.34, x, 0.04);
     },
     onPoint(won: boolean) {
       if (!ctx) return;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SUN } from './arena.ts';
+import skinPale from './assets/da-nam-sang.webp?inline';
 import skinMale from './assets/da-nam.webp?inline';
 import shoesWhite from './assets/giay-05.webp?inline';
 import eyes from './assets/mat.webp?inline';
@@ -11,7 +12,7 @@ import { loadTexture, parseGlb } from './load.ts';
 import { clamp } from './physics.ts';
 import { createStroke, type View } from './stroke.ts';
 
-const STEP_TIME = 0.17; // giây cho một bước chân
+const STEP_TIME = { slow: 0.17, fast: 0.135 }; // giây cho một bước chân, khi nhích và khi chạy
 const FACE = { w: 0.2, h: 0.27, r: 0.062, handle: 0.135 }; // vợt pickleball: mặt chữ nhật bo góc, cán ngắn, dài cả thảy 40 cm
 const GRIP = 0.035; // tay nắm dưới cổ vợt chừng này
 
@@ -212,14 +213,45 @@ function coarsen(fine: THREE.BufferGeometry, cell: number) {
   return out.setIndex(kept);
 }
 
-/** Người hoàn chỉnh, dùng cho cả hai bên. shirt: màu nhuộm áo. */
-export async function createPerson(shirt: string, accent: number) {
+/** Vẻ ngoài thay được giữa các trận. hair: màu nhuộm lên ảnh tóc, trắng là giữ nguyên. */
+export type Look = { shirt: string; accent: number; tie: boolean; hair: string; pale: boolean; cap?: number; glasses?: boolean };
+
+/** Mũ lưỡi trai và kính, gắn vào xương đầu. */
+function createExtras() {
+  const cap = new THREE.Group();
+  const cloth = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.116, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.93, 0.98, 1.12), cloth);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.007, 20, 1, false, -Math.PI / 2, Math.PI).scale(0.95, 1, 1.15), cloth);
+  brim.position.set(0, 0.004, 0.085);
+  brim.rotation.x = 0.14;
+  cap.add(dome, brim);
+  cap.position.set(0, 0.098, -0.012);
+  cap.rotation.x = -0.1;
+  const glasses = new THREE.Group();
+  const wire = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.4 });
+  for (const x of [-0.034, 0.034]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0028, 6, 20).scale(1.1, 0.86, 1), wire);
+    rim.position.set(x, 0.043, 0.105);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.004, 0.1), wire);
+    arm.position.set(x * 1.95, 0.047, 0.055);
+    glasses.add(rim, arm);
+  }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.0035, 0.0035), wire);
+  bridge.position.set(0, 0.047, 0.106);
+  glasses.add(bridge);
+  for (const m of cap.children) m.castShadow = true;
+  return { cap, cloth, glasses };
+}
+
+/** Người hoàn chỉnh, dùng cho cả hai bên. */
+export async function createPerson(look: Look) {
+  const { shirt, accent } = look;
   const height = 1.74;
   const paddle = createPaddle(accent);
   const root = new THREE.Group();
   const body = (await parseGlb(rivalFile)).scene;
-  const [skin, cloth, shoes, hair, brows, eye] = await Promise.all([skinMale, rivalShirt, shoesWhite, hairCurtain, browMap, eyes].map(loadTexture));
-  const materials: Record<string, THREE.Material> = {
+  const [skin, pale, cloth, shoes, hair, brows, eye] = await Promise.all([skinMale, skinPale, rivalShirt, shoesWhite, hairCurtain, browMap, eyes].map(loadTexture));
+  const materials = {
     skin: new THREE.MeshStandardMaterial({ map: skin, roughness: 0.6 }),
     // Áo hơi tự sáng để màu không bị chìm.
     cloth: new THREE.MeshStandardMaterial({ map: cloth, color: shirt, roughness: 0.75, side: THREE.DoubleSide, emissive: shirt, emissiveMap: cloth, emissiveIntensity: 0.1 }),
@@ -232,7 +264,7 @@ export async function createPerson(shirt: string, accent: number) {
   };
   body.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    o.material = materials[o.name];
+    o.material = materials[o.name as keyof typeof materials];
     o.castShadow = o.name !== 'brows' && o.name !== 'eyes';
     o.frustumCulled = false;
   });
@@ -284,6 +316,8 @@ export async function createPerson(shirt: string, accent: number) {
   const stroke = createStroke();
   const pos = { x: 0, z: 0 };
   const lunge = { x: 0, z: 0 };
+  let steps = 0; // số bước đã đặt xuống, để phát tiếng chân
+  let face0 = 0; // hướng thân theo hướng chạy
   let vx = 0;
   let vz = 0;
   let held = 0; // 0: vợt theo vật lý, 1: vợt theo tay trong lúc ăn mừng
@@ -292,12 +326,17 @@ export async function createPerson(shirt: string, accent: number) {
   let offer = 0;
   const palm = new THREE.Vector3();
 
-  function walk(dt: number, wide: number) {
+  /** Hai chân thay nhau bước tới chỗ hông sẽ tới; chân trụ đứng yên. turned: hông xoay bao nhiêu thì hai bàn chân xoay theo. */
+  function walk(dt: number, wide: number, turned: number) {
+    const speed = Math.min(1, Math.hypot(vx, vz) / 4.8);
+    const time = STEP_TIME.slow + (STEP_TIME.fast - STEP_TIME.slow) * speed;
+    const lead = 0.16 - speed * 0.075; // chạy nhanh thì sải vừa phải, không xoạc
+    const w = wide * (1 - speed * 0.55);
     const busy = legs.some((l) => l.t < 1);
     let worst = null;
     let far = 0.13;
     for (const l of legs) {
-      l.to.set(pos.x + l.out * wide + vx * 0.16, 0, pos.z - 0.02 - l.out * 0.05 + vz * 0.16);
+      l.to.set(pos.x + l.out * w * Math.cos(turned) + vx * lead, 0, pos.z - 0.02 - l.out * (0.05 + w * Math.sin(turned)) + vz * lead);
       const d = l.at.distanceTo(l.to);
       if (d > 1.2) l.at.copy(l.to);
       else if (l.t >= 1 && d > far) {
@@ -311,14 +350,38 @@ export async function createPerson(shirt: string, accent: number) {
     }
     for (const l of legs) {
       if (l.t >= 1) continue;
-      l.t = Math.min(1, l.t + dt / STEP_TIME);
+      l.t = Math.min(1, l.t + dt / time);
       l.at.lerpVectors(l.from, l.to, l.t * l.t * (3 - 2 * l.t));
+      if (l.t === 1 && speed > 0.15) steps++;
     }
+    return speed;
   }
+
+  const extras = createExtras();
+  head.add(extras.cap, extras.glasses);
+  const tie = body.getObjectByName('tie')!;
+  /** Đổi vẻ ngoài. Bản vật liệu rẻ dùng chung màu nên chỉ phải đổi thêm ảnh da. */
+  function setLook(l: Look) {
+    materials.cloth.color.set(l.shirt);
+    materials.cloth.emissive.set(l.shirt);
+    materials.hair.color.set(l.hair);
+    materials.band.color.set(l.accent).multiplyScalar(0.5);
+    paddle.rim.color.set(l.accent);
+    extras.cloth.color.set(l.cap ?? 0);
+    extras.cap.visible = l.cap !== undefined;
+    extras.glasses.visible = !!l.glasses;
+    tie.visible = l.tie;
+    for (const m of [materials.skin, materials.skin.userData.twin as THREE.MeshLambertMaterial | undefined]) if (m) m.map = l.pale ? pale : skin;
+  }
+  setLook(look);
 
   root.add(body, paddle.group);
   return {
     root,
+    setLook,
+    get steps() {
+      return steps;
+    },
     /** Nấc đồ họa thấp hay không. */
     setCheap(on: boolean) {
       for (const f of shadows) f.visible = on;
@@ -335,13 +398,14 @@ export async function createPerson(shirt: string, accent: number) {
       const { side, pull, swing, over } = stroke;
       const deep = clamp((1.05 - stroke.height) / 0.7, 0, 1) * (1 - over); // bóng thấp thì khuỵu gối, cúi người
 
-      // Bóng ở xa tầm tay thì nhoài người theo.
+      // Nhích người để bóng nằm chếch phía trước, cách thân một cánh tay: xa thì nhoài theo, sát quá thì né ra.
       const c = v.contact;
-      const stretch = c && v.ready ? clamp(1 - v.left / 0.25, 0, 1) : 0;
-      const far = c ? Math.hypot(c.x - v.x, c.z - v.z) : 0;
-      const k = far > 0.75 ? ((far - 0.75) / far) * stretch : 0;
-      lunge.x += ((c ? c.x - v.x : 0) * k - lunge.x) * (1 - Math.exp(-dt * (k ? 20 : 6)));
-      lunge.z += ((c ? c.z - v.z : 0) * k - lunge.z) * (1 - Math.exp(-dt * (k ? 20 : 6)));
+      const near = c && !v.serve ? clamp(1 - v.left / 0.3, 0, 1) * (v.ready ? 1 : 0.5) : 0;
+      const wantX = c ? clamp(c.x - v.x + side * (0.56 - over * 0.3), -0.45, 0.45) * near : 0;
+      const wantZ = c ? clamp(c.z - v.z - 0.34, -0.35, 0.45) * near : 0;
+      const follow = 1 - Math.exp(-dt * (near ? 16 : 5));
+      lunge.x += (wantX - lunge.x) * follow;
+      lunge.z += (wantZ - lunge.z) * follow;
       pos.x = v.x + lunge.x;
       pos.z = v.z + lunge.z;
       const blend = 1 - Math.exp(-dt * 10);
@@ -351,25 +415,36 @@ export async function createPerson(shirt: string, accent: number) {
       held += ((emoting ? 1 : 0) - held) * (1 - Math.exp(-dt * 7));
       if (held < 0.001) held = 0;
 
-      // Thân: khuỵu gối, đổ người tới trước, xoay hông vai theo cú vung.
-      const hop = emoting && happy ? Math.abs(Math.sin(time * 6.5)) * 0.1 : 0;
+      // Kiểu ăn mừng: 0 nhảy giơ hai tay, 1 đấm tay xuống, 2 giơ cao vợt. Thất vọng: 0 chống gối, 1 ngửa mặt ôm đầu, 2 buông tay lắc đầu.
+      const mood = v.mood % 3;
+      const pump = Math.sin(time * 13);
+      const hop = emoting && happy && mood !== 1 ? Math.abs(Math.sin(time * 6.5)) * (mood ? 0.05 : 0.1) : 0;
       const bounce = emoting ? 0 : Math.sin(time * 7) * 0.008;
-      crouch += ((emoting ? (happy ? 0.03 : 0.07) : 0.15 + pull * 0.03 + deep * 0.17 - over * 0.12) - crouch) * (1 - Math.exp(-dt * 8));
-      const lean = (1 - held) * (0.4 + swing * 0.1 + deep * 0.28 - over * (0.42 + pull * 0.2)) + held * (happy ? -0.08 : 0.55);
-      const yaw = (1 - held) * side * (swing * 0.5 - pull * (side > 0 ? 0.75 : 0.4));
-      const roll = clamp(-vx * 0.07, -0.2, 0.2) * (1 - held);
-      walk(dt, emoting ? 0.15 : 0.25);
+      const mopeCrouch = [0.13, 0.02, 0.04][mood];
+      const cheerCrouch = [0.03, 0.12 + pump * 0.02, 0.03][mood];
+      crouch += ((emoting ? (happy ? cheerCrouch : mopeCrouch) : 0.15 + pull * 0.05 + deep * 0.17 - over * 0.12) - crouch) * (1 - Math.exp(-dt * 8));
+
+      // Chạy thì xoay hông theo hướng chạy, người vẫn nhìn bóng; sắp đánh thì quay lại theo cú vung.
+      const engaged = Math.max(pull, Math.min(1, swing));
+      const running = Math.min(1, Math.hypot(vx, vz) / 4.8);
+      const heading = running > 0.25 ? clamp(Math.atan2(vx, Math.max(0.6, vz) + 1.2), -1, 1) * running * (1 - engaged * 0.8) : 0;
+      face0 += (heading - face0) * (1 - Math.exp(-dt * 9));
+      const lean = (1 - held) * (0.4 + swing * 0.12 + deep * 0.28 - over * (0.42 + pull * 0.25) + (vz > 0 ? vz * 0.02 : 0)) + held * (happy ? [-0.08, 0.25, -0.12][mood] : [0.75, -0.18, 0.3][mood]);
+      const coil = (1 - held) * side * (swing * (side > 0 ? 0.8 : 0.6) - pull * (side > 0 ? 1.05 : 0.85));
+      const yaw = clamp(coil + face0, -1.25, 1.25);
+      const roll = clamp(-vx * 0.05, -0.2, 0.2) * (1 - held);
+      walk(dt, emoting ? 0.15 : 0.25, yaw * 0.55);
       body.position.set(pos.x, 0, pos.z);
       hips.position.set(0, hipHeight + (hop - crouch + bounce) / scale, (-lean * 0.2) / scale);
       hips.updateWorldMatrix(true, true);
-      turnTo(hips, lean * 0.35, yaw * 0.35, roll * 0.5);
-      turnTo(spine, lean * 0.7, yaw * 0.7, roll * 0.8);
+      turnTo(hips, lean * 0.35, yaw * 0.55, roll * 0.5);
+      turnTo(spine, lean * 0.7, yaw * 0.8, roll * 0.8);
       turnTo(chest, lean, yaw, roll);
       // Mắt nhìn bóng.
       head.getWorldPosition(face);
       goal.copy(ball).sub(face);
-      const gazeY = emoting ? 0 : clamp(Math.atan2(goal.x, goal.z), -0.8, 0.8);
-      const gazeX = emoting ? (happy ? -0.15 : 0.75) : clamp(-Math.atan2(goal.y, Math.hypot(goal.x, goal.z)), -0.9, 0.7);
+      const gazeY = emoting ? (!happy && mood === 2 ? Math.sin(time * 5) * 0.35 : 0) : clamp(Math.atan2(goal.x, goal.z), -0.8, 0.8);
+      const gazeX = emoting ? (happy ? -0.15 : [0.75, -0.55, 0.45][mood]) : clamp(-Math.atan2(goal.y, Math.hypot(goal.x, goal.z)), -0.9, 0.7);
       headQ.setFromEuler(euler.set(gazeX * 0.75, gazeY, roll * 0.3));
       chest.getWorldQuaternion(free);
       rig.turn(neck, free.slerp(headQ, 0.55));
@@ -378,21 +453,28 @@ export async function createPerson(shirt: string, accent: number) {
       for (const l of legs) {
         const lift = l.t < 1 ? Math.sin(l.t * Math.PI) : 0;
         foot.copy(l.at);
-        foot.y = l.ankle + lift * 0.07 + hop;
-        pole.set(l.out * 0.35, 0.1, 1);
+        foot.y = l.ankle + lift * (0.07 + running * 0.13) + hop;
+        pole.set(l.out * 0.35 + Math.sin(yaw * 0.55), 0.1, Math.cos(yaw * 0.55));
         rig.reach(l.limb, foot, pole, 1.15);
-        turnTo(l.limb.end, lift * 0.45 + hop * 3, l.out * 0.25, 0);
+        turnTo(l.limb.end, lift * (0.45 + running * 0.5) + hop * 3, l.out * 0.25 + yaw * 0.55, 0);
       }
 
       // Vợt và tay phải
       paddle.group.quaternion.copy(stroke.turn);
+      // Nhích người thì vợt đang chờ cũng đi theo; chạy thì tay đánh nhịp ngược với chân.
+      const stride = clamp((legs[1].at.z - legs[0].at.z) * 0.35 + (legs[1].at.x - legs[0].at.x - 0.3) * 0.12 * Math.sign(vx), -0.2, 0.2) * running * (1 - engaged);
       paddle.group.position.copy(stroke.at);
+      paddle.group.position.z += stride;
+      paddle.group.position.y += Math.abs(stride) * 0.5;
       if (held > 0) {
-        const pump = Math.sin(time * 13) * 0.06;
-        if (happy) at.set(pos.x - 0.34, (height + 0.16 + pump) + hop, pos.z + 0.12);
-        else at.set(pos.x - 0.3, height * 0.4, pos.z + 0.22);
-        if (happy) free.setFromEuler(euler.set(0.1, Math.PI, 0.45));
-        else free.copy(HANGING);
+        if (happy) {
+          at.set(pos.x - [0.34, 0.42, 0.24][mood], [height + 0.16 + pump * 0.06 + hop, height * 0.55, height + 0.24 + hop][mood], pos.z + [0.12, 0.2, 0.1][mood]);
+          if (mood === 1) free.copy(HANGING);
+          else free.setFromEuler(euler.set(0.1, Math.PI, 0.45 - mood * 0.2));
+        } else {
+          at.set(pos.x - [0.24, 0.3, 0.34][mood], height * [0.36, 0.42, 0.4][mood], pos.z + [0.42, 0.05, 0.12][mood]);
+          free.copy(HANGING);
+        }
         paddle.group.position.lerp(at, held);
         paddle.group.quaternion.slerp(free, held);
       }
@@ -400,7 +482,8 @@ export async function createPerson(shirt: string, accent: number) {
       rig.hold('right', paddle.group, paddle.offset, pole, 1.4);
 
       // Tay trái giữ thăng bằng, giơ lên khi ăn mừng.
-      left.position.set(pos.x + 0.2 - yaw * 0.12 + deep * 0.1, height * (0.57 + over * pull * 0.35) + pull * 0.08 - deep * 0.12, pos.z + 0.4 + yaw * 0.12);
+      // Kéo vợt thuận tay thì tay trái chỉ về phía bóng; vung xong thì thu về ngực.
+      left.position.set(pos.x + 0.24 + coil * 0.3 + deep * 0.08, height * (0.57 + over * pull * 0.35) + pull * 0.1 - deep * 0.12, pos.z + 0.4 - stride * 1.4 - swing * 0.12);
       left.quaternion.copy(RELAXED_FACING);
       // Chờ giao thì tay trái nâng bóng.
       offer += ((v.offer ? 1 : 0) - offer) * (1 - Math.exp(-dt * 12));
@@ -410,9 +493,11 @@ export async function createPerson(shirt: string, accent: number) {
         left.quaternion.slerp(OFFER_FACING, offer);
       }
       if (held > 0) {
-        goal.set(pos.x + (happy ? 0.38 : 0.26), happy ? height * 1.08 + hop - Math.sin(time * 13) * 0.05 : height * 0.4, pos.z + (happy ? 0.1 : 0.2));
+        if (happy) goal.set(pos.x + [0.38, 0.2, 0.3][mood], [height * 1.08 + hop - pump * 0.05, height * (0.72 + pump * 0.05), height * 0.5][mood], pos.z + [0.1, 0.38, 0.12][mood]);
+        else goal.set(pos.x + [0.2, 0.13, 0.3][mood], height * [0.38, 1.0, 0.42][mood], pos.z + [0.4, 0.08, 0.1][mood]);
         left.position.lerp(goal, held);
-        left.quaternion.slerp(free.setFromEuler(euler.set(happy ? 0.1 : 2.7, 0, happy ? -0.2 : 0)), held);
+        const [upX, upZ] = happy ? [[0.1, -0.2], [0.5, 0], [2.7, 0]][mood] : [[2.4, 0], [0.4, 0.9], [2.8, 0]][mood];
+        left.quaternion.slerp(free.setFromEuler(euler.set(upX, 0, upZ)), held);
       }
       pole.set(0.8, -0.7, -0.35);
       rig.hold('left', left, 0, pole, 1.25);

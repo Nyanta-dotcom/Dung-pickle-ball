@@ -26,7 +26,12 @@ Mét. x sang phải, y lên, z về phía người chơi. Lưới ở z = 0. Ng�
 
 ## Cân bằng (đo bằng máy đấu máy)
 - Người bị ép (với xa, đang chạy, vung sớm/muộn) đánh ra bóng bổng và chậm (`C.popup`), nên điểm đến từ cú kết thúc chứ không từ may rủi.
+- Ngắm góc mãi không ăn: máy đếm tần suất người chơi đánh sâu vào góc (`habit`) và đoán trước nhanh hơn. Lốp mãi cũng không ăn: bóng bổng thì máy đập, và pha càng dài càng dễ sai.
+- Giữ lực thì chạy chậm (`C.chargeRun`), giao mạnh thì dễ hỏng (`C.errorServe`), đỡ bóng nhanh thì dễ lệch (`C.errorFast`).
+- Ba đối thủ khác nhau bằng dữ liệu trong `LEVELS`: An đánh bừa, Bảo đỡ dai và hay lốp, Khoa lên lưới chờ đập. `eye` là độ nhìn nhầm chỗ bóng rơi, `feet` là độ lấn vào kitchen, nên máy cũng phạm lỗi như người. Áo quần từng người ở `RIVALS` trong `scene.ts`.
+- Tỉ lệ thắng pha, đo ngày 25/12/2026: người mới 50-60% ở Dễ, 20-30% ở Vừa, khoảng 10% ở Khó; người chơi trung bình 75%, 45-50%, 15-20%.
 - Máy dink lâu thì mất kiên nhẫn (`patience`). Đổi số trong `constants.ts` xong phải chạy `npm test`: test cuối kiểm tra mức khó, hai lối chơi, và việc lúc nào cũng đánh hết lực thì thua.
+- Góc trên bên phải là chỗ ngắm cuối sân, nên lúc đang chơi không đặt nút nào ở đó.
 - Chuột ứng thẳng với nửa sân đối thủ (`input.ts`), không chiếu qua camera, để dấu ngắm không trôi khi chạy.
 - `AudioContext` phải tạo ở `RATE` 44100; loa 48000 Hz từng làm game đứng.
 

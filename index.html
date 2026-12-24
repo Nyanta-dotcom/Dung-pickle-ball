@@ -51,7 +51,13 @@
       button.quiet { color: #fff; background: #2b3f55; }
       button.quiet:hover { background: #3a536e; }
       button:focus-visible { outline: 3px solid var(--sign); outline-offset: 2px; }
-      #mute { position: fixed; right: 14px; top: 14px; min-height: 40px; font-size: 15px; background: var(--ink); }
+      #tools { position: fixed; right: 14px; top: 14px; display: flex; gap: 8px; }
+      #tools button { min-height: 40px; font-size: 15px; background: var(--ink); }
+      .playing #tools { display: none; } /* góc này là chỗ ngắm cuối sân bên phải */
+      #levels button { display: flex; flex-direction: column; align-items: center; padding: 8px 6px 9px; line-height: 1.2; }
+      #levels small { margin-top: 3px; font-size: 13px; font-weight: 400; }
+      #stats { margin: 16px 0 0; gap: 6px 14px; text-align: left; }
+      #stats dd { text-align: right; }
       .how { display: grid; grid-template-columns: 1fr 118px; gap: 22px; align-items: center; }
       .how p { margin: 0; }
       dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; margin: 0; }
@@ -60,6 +66,7 @@
       svg text { fill: #fff; font-size: 12px; text-anchor: middle; }
       #menu #slow { margin: auto 0 0; padding: 10px 14px; color: #fff; background: #7a2a1c; font-size: 15px; }
       @media (max-height: 840px) { #menu { gap: 14px; padding: 64px 32px 60px; font-size: 15px; } h1 { font-size: 3.4em; } #menu .row { margin-top: 14px; } #menu #slow { padding: 7px 12px; font-size: 14px; } }
+      @media (max-height: 720px) { #menu { gap: 10px; padding: 48px 28px 42px; font-size: 14px; background-position: 0 14px, 0 calc(100% - 12px), 0 0; background-size: 100% 20px, 100% 20px, auto; } h1 { font-size: 3em; } #menu .how { grid-template-columns: 1fr; } .how svg { display: none; } dl { gap: 3px 14px; } #menu #slow { font-size: 13px; } }
     </style>
   </head>
   <body>
@@ -79,9 +86,9 @@
         <dt>WASD / mũi tên</dt><dd>chạy</dd>
         <dt>Chuột</dt><dd>ngắm chỗ bóng rơi</dd>
         <dt>Nhấn trái nhanh</dt><dd>dink, thả bóng ngắn sát lưới</dd>
-        <dt>Giữ trái rồi thả</dt><dd>đánh mạnh, giữ càng lâu càng nhanh</dd>
+        <dt>Giữ trái rồi thả</dt><dd>đánh mạnh; giữ lâu thì nhanh hơn nhưng dễ hỏng, và chạy chậm lại</dd>
         <dt>Nhấn phải</dt><dd>lốp bóng qua đầu</dd>
-        <dt>Esc</dt><dd>tạm dừng</dd>
+        <dt>Esc, M</dt><dd>tạm dừng, tắt tiếng</dd>
       </dl>
       <div class="how">
         <p>Kitchen là vùng xanh nhạt sát lưới: chân còn chạm vùng này thì không được đánh bóng chưa nảy. Cú giao và cú trả giao đều phải để bóng nảy một lần rồi mới được đánh.</p>
@@ -106,9 +113,10 @@
     <section id="end" class="panel small" hidden>
       <h2 id="result"></h2>
       <p id="final"></p>
+      <dl id="stats"></dl>
       <div class="row"><button id="again">Chơi lại</button><button id="change" class="quiet">Đổi độ khó</button></div>
     </section>
-    <button id="mute" class="quiet">Tắt tiếng</button>
+    <div id="tools"><button id="quality" class="quiet">Đồ họa: Tự động</button><button id="mute" class="quiet">Tắt tiếng (M)</button></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

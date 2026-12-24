@@ -7,7 +7,10 @@ import { bindButtons, debugPanel, drawUi, showFlaw, showPower } from './ui.ts';
 
 const canvas = document.createElement('canvas');
 document.body.prepend(canvas);
-const view = await createScene(canvas);
+const view = await createScene(canvas).catch((e) => {
+  document.querySelector('#loading')!.textContent = 'Trình duyệt này không mở được đồ họa 3D. Hãy cập nhật Chrome hoặc Edge, bật “tăng tốc đồ họa” trong Cài đặt, mục Hệ thống, rồi mở lại trang.';
+  throw e;
+});
 const audio = createAudio();
 const input = createInput(canvas);
 const game = newGame(Date.now() | 0);
@@ -18,6 +21,7 @@ if (new URLSearchParams(location.search).has('debug')) debugPanel();
 let paused = false;
 let last = performance.now();
 let left = 0; // thời gian chưa mô phỏng
+const steps = [0, 0]; // số bước chân đã phát tiếng
 
 const setPaused = (on: boolean) => {
   paused = on;
@@ -31,6 +35,7 @@ bindButtons({
   resume: () => setPaused(false),
   menu: () => toMenu(game),
   mute: audio.toggleMute,
+  quality: view.setQuality,
 });
 const playing = () => ['serve', 'rally', 'point'].includes(game.state);
 addEventListener('keydown', (e) => {
@@ -62,7 +67,11 @@ function frame(now: number) {
     if (game.state === 'win' || game.state === 'lose') audio.onEnd(game.state === 'win');
   }
   view.draw(game, input.intent, dt, real);
-  drawUi(game, paused);
+  for (const side of [0, 1] as const) {
+    if (view.steps(side) !== steps[side]) audio.onStep(side, game.world.players[side].pos.x);
+    steps[side] = view.steps(side);
+  }
+  drawUi(game, paused, view.out);
   showPower(playing() ? me.held : 0, view.shoulder(me));
 }
 requestAnimationFrame(frame);

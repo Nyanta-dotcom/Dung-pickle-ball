@@ -61,9 +61,12 @@ export function steer(p: Player, goal: Point): Point {
   return { x: (dx / d) * pace, z: (dz / d) * pace };
 }
 
+/** 0-1: lực ứng với số giây đã giữ chuột. */
+export const charge = (held: number) => clamp((held - TAP) / (CHARGE - TAP), 0, 1);
+
 function move(p: Player, side: Side, want: Point) {
   const size = Math.max(1, Math.hypot(want.x, want.z));
-  const top = C.run * p.speed;
+  const top = C.run * p.speed * lerp(1, C.chargeRun, charge(p.held)); // giữ lực thì chạy chậm lại
   const dx = (want.x / size) * top - p.vel.x;
   const dz = (want.z / size) * top - p.vel.z;
   const rate = want.x || want.z ? C.accel : C.brake;
@@ -84,7 +87,7 @@ function arm(p: Player, i: Intent) {
   if (p.shot && (p.shot.age += STEP) > ARMED) p.shot = null;
   if (i.hold) p.held += STEP;
   else if (p.held > 0) {
-    p.shot = p.held < TAP ? { kind: 'dink', power: 0, age: 0 } : { kind: 'drive', power: clamp((p.held - TAP) / (CHARGE - TAP), 0, 1), age: 0 };
+    p.shot = p.held < TAP ? { kind: 'dink', power: 0, age: 0 } : { kind: 'drive', power: charge(p.held), age: 0 };
     p.held = 0;
   }
   if (i.lob && !p.lobbing) p.shot = { kind: 'lob', power: 0, age: 0 };
@@ -122,13 +125,15 @@ export function strike(w: World, side: Side, aim: Point, events: GameEvent[]) {
     [early > late ? 'early' : 'late', C.errorTiming * Math.max(early, late)],
     ['far', C.errorReach * clamp(gapTo(p, pos) / C.reach, 0, 1) ** 3],
     ['run', C.errorRun * (Math.hypot(p.vel.x, p.vel.z) / C.run)],
+    ['fast', w.hits ? C.errorFast * clamp((Math.hypot(vel.x, vel.y, vel.z) - 9) / 10, 0, 1.4) : 0],
+    ['force', w.hits ? 0 : C.errorServe * power ** 2],
   ];
   const strain = costs.reduce((sum, [, cost]) => sum + cost, 0);
   const worst = costs.reduce((a, b) => (b[1] > a[1] ? b : a));
   const loose = p.error * (1 - 0.7 * C.assist);
   const spread = C[ERROR[kind]] * loose * (1 + strain) * Math.hypot(shot.vel.x, shot.vel.y, shot.vel.z);
   // Bị ép thì bóng bổng và chậm lại: vẫn rơi gần chỗ ngắm nhưng đối thủ có thời gian đập.
-  const lift = C.popup * loose * strain * random(w);
+  const lift = w.hits ? C.popup * loose * strain * random(w) : 0;
   const time = Math.hypot(aim.x - pos.x, aim.z - pos.z) / Math.hypot(shot.vel.x, shot.vel.z);
   const slow = 1 / (1 + (2 * lift) / (C.gravity * time));
   Object.assign(vel, {

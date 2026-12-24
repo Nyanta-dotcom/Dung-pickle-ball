@@ -6,7 +6,7 @@ export type Point = { x: number; z: number };
 export type Side = 0 | 1;
 export type Ball = { pos: Vec; vel: Vec };
 export type Kind = 'dink' | 'drive' | 'lob';
-export type Flaw = 'early' | 'late' | 'far' | 'run';
+export type Flaw = 'early' | 'late' | 'far' | 'run' | 'fast' | 'force';
 export type GameEvent =
   | { type: 'bounce'; side: Side; x: number; z: number; speed: number }
   | { type: 'net'; side: Side; speed: number }

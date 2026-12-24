@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 import { makeAi, stepAi } from './ai.ts';
-import { ARMED, BALL_R, C, CHARGE, COURT, LEVELS, STEP, type Level } from './constants.ts';
+import { ARMED, BALL_R, C, CHARGE, COURT, LEVELS, POINT, STEP, type Level } from './constants.ts';
 import { netTop, solveShot, stepBall, type Ball, type GameEvent, type Kind, type Point, type Vec } from './physics.ts';
 import { makeIntent, planShot, stepPlayer, type Intent } from './player.ts';
-import { newGame, startMatch, tick, type Game } from './rules.ts';
+import { createGovernor, LEVELS as QUALITY } from './quality.ts';
+import { matchPoint, newGame, startMatch, tick, type Game } from './rules.ts';
 
 const ball = (pos: Vec, vel: Vec): Ball => ({ pos: { ...pos }, vel: { ...vel } });
 /** Bay tới sự kiện đầu tiên. */
@@ -287,6 +288,59 @@ test('thắng khi đủ 11 điểm và hơn 2', () => {
   expect(next([10, 8])).toBe('serve');
 });
 
+test('giao bóng: nhấn ngay khi vừa vào pha vẫn được tính, giữ thì mạnh hơn nhấn', () => {
+  const serve = (seconds: number) => {
+    const g = newGame(3);
+    startMatch(g, 0);
+    const press = makeIntent(0);
+    for (let n = 0; n < 480; n++) {
+      press.hold = n * STEP < seconds;
+      for (const e of tick(g, press, idle)) if (e.type === 'hit') return e.speed;
+    }
+    throw new Error('không giao');
+  };
+  expect(serve(CHARGE)).toBeGreaterThan(serve(0.05) * 1.25);
+});
+
+test('hết pha: bấm thì bỏ qua thời gian chờ, và lần bấm đó không giao luôn quả sau', () => {
+  const g = newGame(1);
+  startMatch(g, 0);
+  Object.assign(g, { state: 'point', loser: 1, reason: 'missed', fresh: false });
+  g.world.hits = 9;
+  const press = makeIntent(0);
+  let waited = 0;
+  for (; g.state === 'point'; waited += STEP) {
+    press.hold = waited > 0.1;
+    tick(g, press, idle);
+  }
+  expect(waited).toBeLessThan(POINT.time * 0.7);
+  expect(g.stats).toMatchObject({ longest: 9, winners: 1 });
+  for (let n = 0; n < 480; n++) tick(g, press, idle);
+  expect(g).toMatchObject({ state: 'serve', toss: 0 });
+});
+
+test('điểm quyết định: 10 điểm và dẫn trước', () => {
+  const at = (a: number, b: number) => matchPoint({ ...newGame(1), score: [a, b] });
+  expect([at(10, 3), at(4, 10), at(10, 10), at(12, 11), at(9, 0)]).toEqual([0, 1, null, 0, null]);
+});
+
+test('chất lượng hình: chậm thì hạ, mượt lâu thì nâng lại, nấc đã hỏng hai lần thì thôi', () => {
+  const govern = createGovernor();
+  const top = QUALITY.length - 1;
+  const run = (level: number, dt: number, seconds: number) => {
+    for (let t = 0; t < seconds; t += dt) level = govern(level, dt);
+    return level;
+  };
+  expect(run(top, 1 / 60, 10)).toBe(top);
+  let level = top;
+  for (let i = 0; i < 2; i++) {
+    while (level === top) level = govern(level, 0.03);
+    expect(level).toBe(top - 1);
+    level = run(level, 1 / 60, 30);
+    expect(level).toBe(i ? top - 1 : top);
+  }
+});
+
 /** Máy đấu máy, bên 0 dùng `mine`, bên 1 dùng mức `level`. */
 function duel(seed: number, level: number, mine: Level, matches: number) {
   const g = newGame(seed);
@@ -331,7 +385,7 @@ test('máy đấu máy: trận nào cũng kết thúc, cùng seed ra cùng kết
 });
 
 /** Người chơi giả, tay chắc, ba lối chơi khác nhau. */
-const human = { name: '', reaction: 0.22, speed: 1, error: 1, timing: 0.1, place: 0.6 };
+const human = { name: '', who: '', style: '', reaction: 0.22, speed: 1, error: 1, timing: 0.1, place: 0.6, lob: 0.12, net: 1, serve: 0.4, read: 0, eye: 0, feet: 0 };
 const PATIENT = { ...human, dink: 1, power: 0.5, patience: 40 };
 const DRIVER = { ...human, dink: -0.4, power: 0.9, patience: 0 };
 
@@ -340,9 +394,9 @@ test('mức khó hơn thắng rõ rệt, dink kiên nhẫn và đánh mạnh đ�
   expect(hard.won).toBe(6);
   expect(duel(2, 1, LEVELS[2], 6).won).toBeGreaterThanOrEqual(4);
   for (const style of [PATIENT, DRIVER]) expect(duel(3, 1, style, 4).won).toBeGreaterThanOrEqual(3);
-  const { by } = duel(4, 1, PATIENT, 6);
-  expect(by.dink).toBeGreaterThan(20);
-  expect(by.drive).toBeGreaterThan(5);
+  const { by, rallies } = duel(4, 1, PATIENT, 6);
+  expect(by.dink / rallies).toBeGreaterThan(0.15);
+  expect(by.drive / rallies).toBeGreaterThan(0.15);
 }, 30000);
 
 test('lúc nào cũng đánh hết lực thì thua mức Khó', () => {

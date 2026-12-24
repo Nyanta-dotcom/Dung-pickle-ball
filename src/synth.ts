@@ -113,6 +113,55 @@ export function netBrush(r: Random) {
   return finish(out, 0.34);
 }
 
+/** Đế giày cao su đặt xuống sân: tiếng thịch nhỏ và tiếng miết ngắn. */
+export function footstep(r: Random) {
+  const out = buffer(0.12);
+  thump(out, between(r, 120, 150), 62, 0.7, 0.022);
+  grit(out, between(r, 480, 680), 0.8, 0.5, 0.003, 0.014, r);
+  grit(out, between(r, 1900, 2700), 0.8, 0.2, 0.006, 0.012, r, 0.012);
+  return finish(out, 0.3);
+}
+
+/** Tiếng nền sân trường, phát lặp: gió qua lá, ve kêu theo đợt, chim hót thưa. Hai kênh dựng riêng nên nghe có bề rộng. */
+export function campus(r: Random, seconds: number) {
+  const lap = 1; // giây chồng đuôi lên đầu để chỗ lặp không nghe thấy
+  const raw = buffer(seconds + lap);
+  const swell = (i: number, turns: number, phase: number) => 0.5 + 0.5 * Math.sin((i / RATE / seconds) * turns * 2 * Math.PI + phase);
+  const phase = between(r, 0, 6);
+  const layer = (centre: number, q: number, gain: (i: number) => number) => {
+    const noise = buffer(seconds + lap);
+    grit(noise, centre, q, 1, 0.001, 1e9, r);
+    for (let i = 0; i < raw.length; i++) raw[i] += noise[i] * gain(i);
+  };
+  layer(420, 0.5, (i) => 0.25 + 0.4 * swell(i, 2, phase));
+  layer(2600, 0.5, (i) => 0.05 + 0.16 * swell(i, 3, phase + 1) ** 2);
+  layer(5200, 6, (i) => 0.1 * swell(i, 2, phase + 3) ** 2 * (0.6 + 0.4 * Math.sin((i / RATE) * 2 * Math.PI * 38)));
+  const out = raw.slice(0, Math.ceil(seconds * RATE));
+  for (let i = 0; i < lap * RATE; i++) {
+    const k = i / (lap * RATE);
+    out[i] = raw[i] * Math.sqrt(k) + raw[out.length + i] * Math.sqrt(1 - k);
+  }
+  for (let t = between(r, 0.5, 2); t < seconds - 1.2; t += between(r, 1.6, 4.2)) {
+    const base = between(r, 2600, 4200);
+    const loud = between(r, 0.12, 0.4);
+    const notes = 2 + Math.floor(r() * 4);
+    for (let n = 0; n < notes; n++) {
+      const from = Math.floor((t + n * 0.14) * RATE);
+      const size = Math.floor(between(r, 0.05, 0.1) * RATE);
+      const bend = between(r, -700, 900);
+      let turn = 0;
+      for (let i = 0; i < size; i++) {
+        const k = i / size;
+        turn += (2 * Math.PI * (base + bend * Math.sin(k * Math.PI))) / RATE;
+        out[from + i] += Math.sin(turn) * Math.sin(k * Math.PI) ** 2 * loud;
+      }
+    }
+  }
+  let max = 0;
+  for (const v of out) max = Math.max(max, Math.abs(v));
+  return out.map((v) => (v / max) * 0.5);
+}
+
 /** Ghi điểm: vài tiếng chuông thủy tinh nhỏ. */
 export function chime(r: Random) {
   const out = buffer(0.7);
