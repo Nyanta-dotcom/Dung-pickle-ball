@@ -33,6 +33,7 @@ Mét. x sang phải, y lên, z về phía người chơi. Lưới ở z = 0. Ng�
 - Tỉ lệ thắng pha, đo ngày 25/12/2026: người mới 50-60% ở Dễ, 20-30% ở Vừa, khoảng 10% ở Khó; người chơi trung bình 75%, 45-50%, 15-20%.
 - Máy dink lâu thì mất kiên nhẫn (`patience`). Đổi số trong `constants.ts` xong phải chạy `npm test`: test cuối kiểm tra mức khó, hai lối chơi, và việc lúc nào cũng đánh hết lực thì thua.
 - Góc trên bên phải là chỗ ngắm cuối sân, nên lúc đang chơi không đặt nút nào ở đó.
+- Trang chủ là cảnh 3D thật phủ kín màn hình, chữ đè lên trên. Cỡ chữ và nút ở đó tính bằng `--u` trong `index.html` để bố cục giữ nguyên ở mọi cỡ cửa sổ. Chỗ đứng nhân vật ở `STAGE` trong `scene.ts`. Chữ tiêu đề và nút dùng phông Kanit nhúng sẵn.
 - Chuột ứng thẳng với nửa sân đối thủ (`input.ts`), không chiếu qua camera, để dấu ngắm không trôi khi chạy.
 - `AudioContext` phải tạo ở `RATE` 44100; loa 48000 Hz từng làm game đứng.
 

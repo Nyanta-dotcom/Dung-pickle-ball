@@ -15,6 +15,7 @@ const audio = createAudio();
 const input = createInput(canvas);
 const game = newGame(Date.now() | 0);
 document.querySelector('#loading')!.remove();
+document.body.classList.remove('loading');
 document.querySelector<HTMLElement>('#slow')!.hidden = !view.software;
 if (new URLSearchParams(location.search).has('debug')) debugPanel();
 
@@ -34,12 +35,17 @@ bindButtons({
   },
   resume: () => setPaused(false),
   menu: () => toMenu(game),
+  look(level) {
+    if (level !== null) game.level = level;
+    view.versus(level !== null);
+  },
   mute: audio.toggleMute,
   quality: view.setQuality,
+  tick: audio.onMenu,
 });
 const playing = () => ['serve', 'rally', 'point'].includes(game.state);
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && playing()) setPaused(!paused);
+  if (e.code === 'Escape' && playing() && !document.querySelector('dialog[open]')) setPaused(!paused);
 });
 addEventListener('blur', () => input.reset());
 document.addEventListener('visibilitychange', () => {

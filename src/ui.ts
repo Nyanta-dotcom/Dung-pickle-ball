@@ -65,6 +65,7 @@ function drawStats({ stats }: Game) {
   );
 }
 
+let choosing = false; // đang ở màn chọn đối thủ, không phải trang chủ
 let shown = '';
 /** Vẽ chữ theo trạng thái trận. Chỉ đụng vào trang khi có gì đổi. */
 export function drawUi(g: Game, paused: boolean, out: boolean) {
@@ -72,7 +73,7 @@ export function drawUi(g: Game, paused: boolean, out: boolean) {
   const playing = g.state !== 'menu' && !over && !paused;
   setText('hint', playing ? hint(g, out) : '');
   $('hint').dataset.side = g.state === 'point' ? String(g.loser) : '';
-  const key = [g.state === 'menu' || over ? g.state : paused, g.score, g.world.server].join();
+  const key = [g.state === 'menu' || over ? g.state : paused, choosing, g.score, g.world.server].join();
   if (key === shown) return;
   if (g.state === 'point' || over) rallies++;
   shown = key;
@@ -82,12 +83,16 @@ export function drawUi(g: Game, paused: boolean, out: boolean) {
   setText('theirs', String(g.score[1]));
   setText('foe', `${LEVELS[g.level].who} (${LEVELS[g.level].name})`);
   $('hud').dataset.server = String(g.world.server);
-  $('menu').hidden = g.state !== 'menu';
+  $('logo').hidden = $('home').hidden = g.state !== 'menu' || choosing;
+  $('foes').hidden = g.state !== 'menu' || !choosing;
   $('end').hidden = !over;
   $('pause').hidden = !paused || g.state === 'menu' || over;
   setText('result', g.state === 'win' ? 'Bạn thắng' : 'Bạn thua');
   setText('final', `${g.score[0]} – ${g.score[1]} trước ${LEVELS[g.level].who}, mức ${LEVELS[g.level].name}`);
   if (over) drawStats(g);
+  // Mở màn nào thì chọn sẵn nút đầu của màn đó, để bấm Enter là đi tiếp.
+  const front = [...document.querySelectorAll<HTMLElement>('#home, #levels, #pause, #end')].find((e) => e.checkVisibility() || (e.id === 'levels' && !$('foes').hidden));
+  front?.querySelectorAll('button')[front.id === 'levels' ? g.level : 0].focus();
 }
 
 /** Lý do cú đánh kém chính xác, hiện cạnh nhân vật. */
@@ -108,29 +113,78 @@ export function showPower(held: number, at: { x: number; y: number }) {
   (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${clamp((held - TAP) / (CHARGE - TAP), 0, 1)})`;
 }
 
-export function bindButtons(on: { start(level: number): void; resume(): void; menu(): void; mute(): boolean; quality(choice: number | null): void }) {
+type Actions = {
+  start(level: number): void;
+  resume(): void;
+  menu(): void;
+  /** Xem trước một đối thủ; null là về trang chủ. */
+  look(level: number | null): void;
+  mute(): boolean;
+  quality(choice: number | null): void;
+  tick(press: boolean): void;
+};
+
+export function bindButtons(on: Actions) {
+  const choose = (open: boolean) => {
+    choosing = open;
+    if (!open) on.look(null);
+  };
+  const about = $('about');
   LEVELS.forEach((level, i) => {
     const b = document.createElement('button');
-    const about = document.createElement('small');
-    about.textContent = `${level.who}: ${level.style}`;
-    b.append(level.name, about);
+    const name = document.createElement('small');
+    name.textContent = level.name;
+    b.append(level.who, name);
     b.onclick = () => on.start(i);
+    b.onfocus = () => {
+      on.look(i);
+      about.querySelector('p')!.textContent = `${level.who} ${level.style}.`;
+      const bars = [(0.4 - level.reaction) / 0.22, level.power / 0.65, (4 - level.error) / 2.5];
+      about.querySelectorAll('i').forEach((bar, k) => (bar.style.transform = `scaleX(${clamp(bars[k], 0, 1)})`));
+    };
     $('levels').append(b);
   });
+  for (const stat of ['Phản xạ', 'Lực đánh', 'Chắc tay']) {
+    const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
+    dt.textContent = stat;
+    dd.append(document.createElement('i'));
+    about.querySelector('dl')!.append(dt, dd);
+  }
+  $('play').onclick = () => choose(true);
+  $('back').onclick = () => choose(false);
   $('again').onclick = () => on.start(-1);
   $('resume').onclick = on.resume;
-  for (const id of ['leave', 'change']) $(id).onclick = on.menu;
-  const mute = () => setText('mute', on.mute() ? 'Bật tiếng (M)' : 'Tắt tiếng (M)');
+  for (const id of ['leave', 'change'])
+    $(id).onclick = () => {
+      on.menu();
+      choose(id === 'change');
+    };
+  for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => ($(b.dataset.open!) as HTMLDialogElement).showModal();
+
+  const mute = () => setText('mute', on.mute() ? 'Tắt' : 'Bật');
   $('mute').onclick = mute;
-  addEventListener('keydown', (e) => {
-    if (e.code === 'KeyM' && !e.repeat) mute();
-  });
   let choice: number | null = null;
   $('quality').onclick = () => {
     choice = choice === null ? QUALITY.length - 1 : choice ? choice - 1 : null;
-    setText('quality', `Đồ họa: ${choice === null ? 'Tự động' : QUALITY[choice].name}`);
+    setText('quality', choice === null ? 'Tự động' : QUALITY[choice].name);
     on.quality(choice);
   };
+
+  // Rê chuột hay bấm phím mũi tên đều là chọn nút, nên lúc nào cũng chỉ có một nút sáng.
+  const buttonOf = (e: Event) => (e.target as Element).closest?.('button');
+  addEventListener('pointerover', (e) => buttonOf(e)?.focus());
+  addEventListener('focusin', (e) => buttonOf(e) && on.tick(false));
+  addEventListener('click', (e) => buttonOf(e) && on.tick(true));
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM' && !e.repeat) mute();
+    const dialog = document.querySelector('dialog[open]');
+    if (e.code === 'Escape' && choosing && !dialog) choose(false);
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.code];
+    if (!step) return;
+    const buttons = [...(dialog ?? document).querySelectorAll('button')].filter((b) => b.checkVisibility());
+    const now = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons.at(now < 0 ? 0 : (now + step) % buttons.length)?.focus();
+  });
 }
 
 /** Bảng chỉnh số, chỉ hiện khi mở trang với ?debug. */

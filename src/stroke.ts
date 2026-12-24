@@ -23,6 +23,7 @@ export type View = {
   offer: boolean; // tay trái đang nâng bóng chờ giao
   over: boolean; // pha bóng đã xong
   happy: boolean;
+  calm: boolean; // đứng thoải mái, vác vợt trên vai, ở trang chủ
   mood: number; // chọn kiểu ăn mừng hay thất vọng, đổi sau mỗi pha
 };
 

@@ -392,7 +392,9 @@ export async function createPerson(look: Look) {
     update(v: View, dt: number, back: boolean) {
       root.rotation.y = 0;
       root.updateMatrixWorld();
-      const { ball, over: emoting, happy } = v;
+      const { ball, calm } = v;
+      const emoting = v.over || calm;
+      const happy = v.happy || calm;
       time += dt;
 
       stroke.update(v, dt);
@@ -417,12 +419,12 @@ export async function createPerson(look: Look) {
       if (held < 0.001) held = 0;
 
       // Kiểu ăn mừng: 0 nhảy giơ hai tay, 1 đấm tay xuống, 2 giơ cao vợt. Thất vọng: 0 chống gối, 1 ngửa mặt ôm đầu, 2 buông tay lắc đầu.
-      const mood = v.mood % 3;
+      const mood = calm ? 3 : v.mood % 3; // 3: đứng thoải mái, vác vợt trên vai
       const pump = Math.sin(time * 13);
-      const hop = emoting && happy && mood !== 1 ? Math.abs(Math.sin(time * 6.5)) * (mood ? 0.05 : 0.1) : 0;
+      const hop = emoting && happy && mood % 2 === 0 ? Math.abs(Math.sin(time * 6.5)) * (mood ? 0.05 : 0.1) : 0;
       const bounce = emoting ? 0 : Math.sin(time * 7) * 0.008;
       const mopeCrouch = [0.13, 0.02, 0.04][mood];
-      const cheerCrouch = [0.03, 0.12 + pump * 0.02, 0.03][mood];
+      const cheerCrouch = [0.03, 0.12 + pump * 0.02, 0.03, 0.022 + Math.sin(time * 1.9) * 0.005][mood];
       crouch += ((emoting ? (happy ? cheerCrouch : mopeCrouch) : 0.15 + pull * 0.05 + deep * 0.17 - over * 0.12) - crouch) * (1 - Math.exp(-dt * 8));
 
       // Chạy thì xoay hông theo hướng chạy, người vẫn nhìn bóng; sắp đánh thì quay lại theo cú vung.
@@ -430,7 +432,7 @@ export async function createPerson(look: Look) {
       const running = Math.min(1, Math.hypot(vx, vz) / 4.8);
       const heading = running > 0.25 ? clamp(Math.atan2(vx, Math.max(0.6, vz) + 1.2), -1, 1) * running * (1 - engaged * 0.8) : 0;
       face0 += (heading - face0) * (1 - Math.exp(-dt * 9));
-      const lean = (1 - held) * (0.4 + swing * 0.12 + deep * 0.28 - over * (0.42 + pull * 0.25) + (vz > 0 ? vz * 0.02 : 0)) + held * (happy ? [-0.08, 0.25, -0.12][mood] : [0.75, -0.18, 0.3][mood]);
+      const lean = (1 - held) * (0.4 + swing * 0.12 + deep * 0.28 - over * (0.42 + pull * 0.25) + (vz > 0 ? vz * 0.02 : 0)) + held * (happy ? [-0.08, 0.25, -0.12, -0.03][mood] : [0.75, -0.18, 0.3][mood]);
       const coil = (1 - held) * side * (swing * (side > 0 ? 0.8 : 0.6) - pull * (side > 0 ? 1.05 : 0.85));
       const yaw = clamp(coil + face0, -1.25, 1.25);
       const roll = clamp(-vx * 0.05, -0.2, 0.2) * (1 - held);
@@ -444,8 +446,8 @@ export async function createPerson(look: Look) {
       // Mắt nhìn bóng.
       head.getWorldPosition(face);
       goal.copy(ball).sub(face);
-      const gazeY = emoting ? (!happy && mood === 2 ? Math.sin(time * 5) * 0.35 : 0) : clamp(Math.atan2(goal.x, goal.z), -0.8, 0.8);
-      const gazeX = emoting ? (happy ? -0.15 : [0.75, -0.55, 0.45][mood]) : clamp(-Math.atan2(goal.y, Math.hypot(goal.x, goal.z)), -0.9, 0.7);
+      const gazeY = emoting && !calm ? (!happy && mood === 2 ? Math.sin(time * 5) * 0.35 : 0) : clamp(Math.atan2(goal.x, goal.z), -0.8, 0.8);
+      const gazeX = emoting && !calm ? (happy ? -0.15 : [0.75, -0.55, 0.45][mood]) : clamp(-Math.atan2(goal.y, Math.hypot(goal.x, goal.z)), -0.9, 0.7);
       headQ.setFromEuler(euler.set(gazeX * 0.75, gazeY, roll * 0.3));
       chest.getWorldQuaternion(free);
       rig.turn(neck, free.slerp(headQ, 0.55));
@@ -469,9 +471,9 @@ export async function createPerson(look: Look) {
       paddle.group.position.y += Math.abs(stride) * 0.5;
       if (held > 0) {
         if (happy) {
-          at.set(pos.x - [0.34, 0.42, 0.24][mood], [height + 0.16 + pump * 0.06 + hop, height * 0.55, height + 0.24 + hop][mood], pos.z + [0.12, 0.2, 0.1][mood]);
+          at.set(pos.x - [0.34, 0.42, 0.24, 0.3][mood], [height + 0.16 + pump * 0.06 + hop, height * 0.55, height + 0.24 + hop, height * 0.96][mood], pos.z + [0.12, 0.2, 0.1, -0.06][mood]);
           if (mood === 1) free.copy(HANGING);
-          else free.setFromEuler(euler.set(0.1, Math.PI, 0.45 - mood * 0.2));
+          else free.setFromEuler(euler.set(calm ? 0.8 : 0.1, Math.PI, calm ? 0.25 : 0.45 - mood * 0.2));
         } else {
           at.set(pos.x - [0.24, 0.3, 0.34][mood], height * [0.36, 0.42, 0.4][mood], pos.z + [0.42, 0.05, 0.12][mood]);
           free.copy(HANGING);
@@ -494,10 +496,10 @@ export async function createPerson(look: Look) {
         left.quaternion.slerp(OFFER_FACING, offer);
       }
       if (held > 0) {
-        if (happy) goal.set(pos.x + [0.38, 0.2, 0.3][mood], [height * 1.08 + hop - pump * 0.05, height * (0.72 + pump * 0.05), height * 0.5][mood], pos.z + [0.1, 0.38, 0.12][mood]);
+        if (happy) goal.set(pos.x + [0.38, 0.2, 0.3, 0.27][mood], [height * 1.08 + hop - pump * 0.05, height * (0.72 + pump * 0.05), height * 0.5, height * 0.45][mood], pos.z + [0.1, 0.38, 0.12, 0.05][mood]);
         else goal.set(pos.x + [0.2, 0.13, 0.3][mood], height * [0.38, 1.0, 0.42][mood], pos.z + [0.4, 0.08, 0.1][mood]);
         left.position.lerp(goal, held);
-        const [upX, upZ] = happy ? [[0.1, -0.2], [0.5, 0], [2.7, 0]][mood] : [[2.4, 0], [0.4, 0.9], [2.8, 0]][mood];
+        const [upX, upZ] = happy ? [[0.1, -0.2], [0.5, 0], [2.7, 0], [2.9, 0]][mood] : [[2.4, 0], [0.4, 0.9], [2.8, 0]][mood];
         left.quaternion.slerp(free.setFromEuler(euler.set(upX, 0, upZ)), held);
       }
       pole.set(0.8, -0.7, -0.35);

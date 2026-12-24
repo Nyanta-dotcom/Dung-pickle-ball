@@ -112,6 +112,10 @@ export function createAudio() {
       else if (e.type === 'bounce') play(bank.bounce[tier], far * 0.8, x, 0.08);
       else play(bank.net, clamp(e.speed / 6, 0.3, 1), x, 0.05);
     },
+    /** Rê qua nút thì tiếng bóng nảy, bấm thì tiếng vợt. */
+    onMenu(press: boolean) {
+      if (ctx) play(press ? bank.hit[1] : bank.bounce[0], press ? 0.8 : 0.5, 0, 0.08);
+    },
     onStep(side: number, x: number) {
       if (ctx) play(bank.step, side ? 0.16 : 0.34, x, 0.04);
     },

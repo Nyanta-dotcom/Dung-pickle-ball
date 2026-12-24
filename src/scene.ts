@@ -22,8 +22,10 @@ const RIVALS: Look[] = [
   { shirt: '#5fb0ff', accent: 0xe5262f, tie: false, hair: '#ffffff', pale: false },
 ];
 const OUT = 0xff4030; // màu dấu rơi khi bóng sẽ ra ngoài
+/** Chỗ đứng ở trang chủ và ở màn chọn đối thủ. */
+const STAGE = { home: { x: 1.1, z: 7.2 }, versus: [{ x: 0.55, z: 7.1 }, { x: 1.85, z: 7.1 }] };
 const makeView = (): View => ({
-  x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, serve: false, offer: false, over: false, happy: false, mood: 0,
+  x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, serve: false, offer: false, over: false, happy: false, calm: false, mood: 0,
 });
 
 /** Tắt tăng tốc phần cứng thì trình duyệt vẽ 3D bằng CPU, rất chậm. */
@@ -115,6 +117,8 @@ export async function createScene(canvas: HTMLCanvasElement) {
   const people = await Promise.all([createPerson(ME), createPerson(RIVALS[0])]);
   const views = people.map(makeView);
   let rival = 0;
+  let versus = false; // đang ở màn chọn đối thủ
+  let chosenAt = -Infinity;
   scene.add(...people.map((p) => p.root));
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
@@ -179,9 +183,8 @@ export async function createScene(canvas: HTMLCanvasElement) {
   if (software) arena.lightTextures();
   setLevel(software ? 0 : START_LEVEL);
 
-  // Màn hình chọn độ khó: máy quay hạ thấp, nhìn trọn tòa nhà, sân nằm bên phải bảng chữ.
-  const eye = new THREE.Vector3(0, 3.3, 13);
-  const look = new THREE.Vector3(-4.6, 2.7, -2.6);
+  const eye = new THREE.Vector3(0, 1.4, 10.3);
+  const look = new THREE.Vector3(0, 1.7, -4);
   const goal = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const screen = { x: 0, y: 0 };
@@ -212,11 +215,18 @@ export async function createScene(canvas: HTMLCanvasElement) {
     const w = g.world;
     const p = w.players[side];
     const v = views[side];
-    const front = side === 0 && g.state === 'menu'; // ở menu thì quay mặt lại cho người chơi thấy nhân vật của mình
-    const s = front ? 1 : -sign(side);
+    if (g.state === 'menu' && (side === 0 || versus)) {
+      // Trang chủ: đứng gần máy quay, quay mặt lại. Đối thủ vừa được chọn thì ra oai một chút.
+      const entering = side === 1 && performance.now() - chosenAt < 1300;
+      Object.assign(v, versus ? STAGE.versus[side] : STAGE.home, { vx: 0, vz: 0, contact: null, left: 9, serve: false, ready: false, offer: false, charge: 0, over: entering, happy: true, calm: side === 0, mood: g.level });
+      Object.assign(v.ball, { x: eye.x, y: eye.y, z: eye.z });
+      people[side].update(v, dt, false);
+      return;
+    }
+    v.calm = false;
+    const s = -sign(side);
     Object.assign(v, { x: p.pos.x * s, z: p.pos.z * s, vx: p.vel.x * s, vz: p.vel.z * s });
-    if (front) Object.assign(v.ball, { x: p.pos.x - 0.6, y: 1.5, z: p.pos.z + 4 });
-    else turn(v.ball, w.ball.pos, side);
+    turn(v.ball, w.ball.pos, side);
     const serving = g.state === 'serve' && w.server === side;
     const c = w.live && w.lastHit !== side ? findContact(p, side, w.hits <= 2) : null;
     const at = serving && g.toss ? w.ball.pos : c?.pos;
@@ -229,7 +239,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
     v.over = (g.state === 'point' && g.timer > 0.3) || g.state === 'win' || g.state === 'lose';
     v.happy = g.loser !== side;
     v.mood = g.score[0] + g.score[1] * 2 + side;
-    people[side].update(v, dt, side === 0 && !front);
+    people[side].update(v, dt, side === 0);
   }
 
   return {
@@ -239,6 +249,10 @@ export async function createScene(canvas: HTMLCanvasElement) {
     /** Bóng đang bay tới sẽ ra ngoài. */
     get out() {
       return landing.visible && landing.material.color.getHex() === OUT;
+    },
+    versus(on: boolean) {
+      versus = on;
+      chosenAt = performance.now();
     },
     /** null: tự chọn nấc theo độ mượt. */
     setQuality(choice: number | null) {
@@ -261,7 +275,10 @@ export async function createScene(canvas: HTMLCanvasElement) {
     draw(g: Game, intent: Intent, dt: number, realDt: number) {
       const next = auto ? govern(level, realDt) : level;
       if (next !== level) setLevel(next);
-      if (rival !== g.level) people[1].setLook(RIVALS[(rival = g.level)]);
+      if (rival !== g.level) {
+        people[1].setLook(RIVALS[(rival = g.level)]);
+        chosenAt = performance.now();
+      }
       const w = g.world;
       const me = w.players[0];
       const { pos } = w.ball;
@@ -312,11 +329,12 @@ export async function createScene(canvas: HTMLCanvasElement) {
 
       const t = performance.now();
       const menu = g.state === 'menu';
-      const k = 1 - Math.exp(-dt * (menu ? 1.5 : 7));
-      if (menu) goal.set(Math.sin(t * 0.00016) * 0.9, 3.3, 13);
+      const k = 1 - Math.exp(-dt * (menu ? 4 : 7));
+      // Trang chủ: máy quay thấp và gần, nhân vật ở nửa phải, tòa nhà phía sau.
+      if (menu) goal.set(Math.sin(t * 0.0002) * 0.12, 1.4, versus ? 10.8 : 9.75);
       else goal.set(me.pos.x * 0.8, 4, Math.max(me.pos.z, 3.2) + 5.1);
       eye.lerp(goal, k);
-      if (menu) goal.set(eye.x - 4.6, 2.7, eye.z - 15.6);
+      if (menu) goal.set(eye.x * 0.4, 1.7, eye.z - 14);
       // Nhìn chếch theo bóng, và ngước lên khi bóng bổng.
       else goal.set(eye.x * 0.8 + pos.x * (pos.z > 0 ? 0.29 : 0.18), Math.max(0, pos.y - 2.4) * (pos.z > -6 ? 1.1 : 0.66), eye.z - 14);
       look.lerp(goal, k);
