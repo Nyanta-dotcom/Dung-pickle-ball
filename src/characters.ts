@@ -227,6 +227,7 @@ function createExtras() {
   cap.add(dome, brim);
   cap.position.set(0, 0.098, -0.012);
   cap.rotation.x = -0.1;
+  cap.scale.setScalar(1.13); // trùm hết mái tóc dày
   const glasses = new THREE.Group();
   const wire = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.4 });
   for (const x of [-0.034, 0.034]) {

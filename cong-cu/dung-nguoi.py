@@ -395,61 +395,112 @@ def join(*parts):
 
 
 def curtain_hair(body, joints):
-    """Tóc rẽ ngôi giữa, mái dạt hai bên: một vỏ ôm theo hộp sọ, chân tóc cao ở giữa trán và thấp dần về hai thái dương."""
+    """Tóc rẽ ngôi giữa, dài và dày: một lớp lót ôm hộp sọ, trên đó là các lọn rủ từ đường ngôi, đuôi hất ra ở mang tai và gáy."""
     is_head = weights[:, NAMES.index('head')] > .5
     centre = joints['head'] + [0, .055, .0]
     skull = body[is_head] - centre
     far = np.linalg.norm(skull, axis=1)
     skull_dir = skull / far[:, None]
-    wave = lambda a, seed: sum(np.sin(a * f + seed * f) / k for k, f in ((1, 9), (1.4, 17), (2, 31), (3, 53))) / 2.6
-    # Góc quanh đầu tính từ giữa trán ra sau gáy -> góc ngẩng thấp nhất mà tóc phủ tới.
-    line = lambda a: np.interp(np.degrees(a), [0, 4, 12, 24, 36, 48, 62, 78, 95, 115, 140, 180], [39, 37, 29, 13, -2, -9, 2, 6, -4, -34, -46, -48])
-    rows, cols = 26, 96  # mỗi bên
-    pos, uv, tri = [], [], []
+    rng = np.random.default_rng(12)
+
+    def radius(d):
+        """Khoảng cách từ tâm tới da đầu theo hướng d; chặn trên để không tính cả tai và mũi."""
+        near = np.argsort(-(skull_dir @ d))[:10]
+        return min(np.median(far[near]), .128)
+
+    def direction(side, a, e):
+        return np.array([side * np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
+
+    # a: góc quanh đầu tính từ giữa trán ra sau gáy, bảng cho góc ngẩng thấp nhất mà tóc phủ tới.
+    scalp = lambda a: np.radians(np.interp(np.degrees(a), [0, 12, 26, 42, 60, 80, 100, 120, 145, 180], [46, 42, 32, 16, 8, 6, -4, -24, -36, -38]))
+    tips = lambda a: np.radians(np.interp(np.degrees(a), [0, 14, 28, 44, 62, 80, 100, 120, 145, 180], [28, 16, 0, -17, -18, -16, -24, -38, -42, -43]))
+    pos, uv, tri, soft = [], [], [], []
+
+    # Lớp lót.
+    rows, cols = 10, 28
     for side in (-1, 1):
         start = len(pos)
         for c in range(cols + 1):
-            a = np.pi * (c / cols) ** 1.25
-            low = np.radians(line(a) + 5 * wave(a, side * 2.0 + 5) * np.clip(a * 4, 0, 1))
+            a = np.pi * c / cols
             for r in range(rows + 1):
-                t = r / rows
-                e = np.pi / 2 + (low - np.pi / 2) * t
-                # Đỉnh đầu dời ra trước chân tóc thành đường ngôi thay vì một điểm xoáy.
-                d = norm(np.array([side * np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)]))
-                near = np.argsort(-(skull_dir @ d))[:10]
-                base = min(np.median(far[near]), .128)
-                part_line = np.exp(-(d[0] / .13) ** 2) * (d[2] > -.55)
-                lift = (.026 + .007 * np.sin(np.pi * min(1, t * 1.2))) * (1 - .62 * part_line) * (1 - .45 * t ** 3) - .010 * (a > 1.9) * t
-                lift += .0032 * wave(a, side + 3) * np.clip(t * 2, 0, 1)
-                pos.append(centre + d * (base + lift) + [side * .004 * (t > .7) * (a < 1.2), 0, 0])
-                uv.append((a / np.pi * 3 + (side > 0) * .5, t))
+                d = direction(side, a, np.pi / 2 + (scalp(a) - np.pi / 2) * r / rows)
+                pos.append(centre + d * (radius(d) + .004 + .009 * np.sin(np.pi * min(1, r / rows + .1))))
+                uv.append((a / np.pi, .75))
+                soft.append(d)
         for c in range(cols):
             for r in range(rows):
                 q = start + c * (rows + 1) + r
                 w = q + rows + 1
-                face = [(q, q + 1, w), (w, q + 1, w + 1)]
-                tri += face if side > 0 else [(x, z, y) for x, y, z in face]
-    pos, tri = np.array(pos), np.array(tri)
-    for _ in range(2):  # vuốt mượt theo chiều dọc sợi tóc
-        grid = pos.reshape(2, cols + 1, rows + 1, 3)
-        grid[:, :, 1:-1] = (grid[:, :, :-2] + grid[:, :, 1:-1] * 2 + grid[:, :, 2:]) / 4
-        pos = grid.reshape(-1, 3)
+                tri += [(q, q + 1, w), (w, q + 1, w + 1)]
+
+    noise = lambda size: rng.normal() * size
+    out_flat = lambda d: d * [1, 0, 1]
+
+    def lock(side, a, end, width, body_lift, flick, root=0.0, dark=0.0, drop=0.0, steps=10):
+        """Một lọn: đi vòng theo hộp sọ từ đường ngôi tới (a, end). root > 0: mọc từ giữa chừng, thành lớp tóc ngắn bên trên. drop: đuôi rủ thẳng xuống gáy thêm bao nhiêu mét."""
+        top = np.radians(np.interp(np.degrees(a), [0, 60, 120, 180], [50, 74, 104, 128]))  # chỗ mọc trên đường ngôi, 90 là đỉnh đầu
+        p0 = norm(np.array([side * .05 + noise(.05), np.sin(top), np.cos(top) + noise(.06)]))
+        p1 = direction(side, a, end)
+        turn = np.arccos(np.clip(p0 @ p1, -1, 1))
+        line = []
+        for k in range(steps + 1):
+            t = root + (1 - root) * k / steps
+            d = norm((np.sin((1 - t) * turn) * p0 + np.sin(t * turn) * p1) / np.sin(turn))
+            u = k / steps
+            lift = .006 + body_lift * np.sin(np.pi * min(1, t * 1.05 + .08)) ** .7 + flick * np.clip((u - .68) / .32, 0, 1) ** 1.7
+            tail = np.clip((u - .6) / .4, 0, 1)
+            line.append(centre + d * (radius(d) + lift) + [0, flick * .5 * np.clip((u - .8) / .2, 0, 1) ** 2 - drop * tail ** 1.3, 0] - out_flat(d) * drop * .75 * np.sin(np.pi * .62 * tail))
+        line = np.array(line)
+        out = norm(line - centre)
+        across = norm(np.cross(np.gradient(line, axis=0), out))
+        lean = rng.normal() * .3  # nghiêng mỗi lọn một chút để bắt sáng khác nhau
+        start, shade = len(pos), rng.random()
+        for k in range(steps + 1):
+            u = k / steps
+            w = width * (np.interp(u, [0, .15, .55, .85, 1], [.55, .85, 1, .72, .06]))
+            for j, bulge in ((-1, 0), (0, 1), (1, 0)):
+                pos.append(line[k] + across[k] * w * j + out[k] * (bulge * w * .5 + lean * w * j))
+                uv.append((shade + j * width * 5, dark + (1 - dark) * u))
+                soft.append(out[k])
+        for k in range(steps):
+            for j in range(2):
+                q = start + k * 3 + j
+                tri.extend([(q, q + 3, q + 1), (q + 1, q + 3, q + 4)])
+
+    for side in (-1, 1):
+        # Lớp dài dưới cùng, rồi hai lớp ngắn dần phủ lên trên cho tóc có tầng.
+        for count, shorter, lift, width, root, dark in ((30, 0, .012, .014, 0, .5), (24, 14, .019, .014, 0, .2), (17, 30, .026, .014, 0, 0)):
+            for i in range(count):
+                a = np.radians(9 + 170 * (i + .5 + noise(.3)) / count)
+                deg = np.degrees(a)
+                flick = np.interp(deg, [0, 30, 60, 85, 115, 150, 180], [.002, .008, .026, .038, .032, .016, .013])
+                # Mái trước giữ dài, chỉ phần sau mới tỉa tầng.
+                short = shorter * np.interp(deg, [0, 40, 80, 180], [.25, .45, .8, 1])
+                lock(side, a, tips(a) + np.radians(short + noise(4)), width * (1 + noise(.25)), lift + noise(.002), flick * (1 + noise(.3)), root, dark,
+                     np.interp(deg, [0, 100, 140, 180], [0, 0, .03, .042]) * (1 - shorter / 40) * (1 + noise(.25)))
+        # Vài sợi lẻ rơi trước trán.
+        for a, end in ((16, -4), (24, -16)):
+            lock(side, np.radians(a + noise(2)), np.radians(end + noise(4)), .0028, .02, .004)
+
+    pos, tri, soft = np.array(pos), np.array(tri), np.array(soft)
+    face = np.cross(pos[tri[:, 1]] - pos[tri[:, 0]], pos[tri[:, 2]] - pos[tri[:, 0]])
+    flip = (face * soft[tri[:, 0]]).sum(1) < 0
+    tri[flip] = tri[flip][:, [0, 2, 1]]
     skin = np.zeros((len(pos), weights.shape[1]))
     skin[:, NAMES.index('head')] = 1
-    n = normals_of(pos, tri)
-    if ((pos - centre) * n).sum() < 0:
-        n, tri = -n, tri[:, [0, 2, 1]]
+    # Pha pháp tuyến với hướng ra khỏi đầu: ánh sáng chạy êm trên cả mái tóc, không vụn theo từng lọn.
+    n = norm(normals_of(pos, tri) + soft * .35)
     return dict(v=np.concatenate([pos, n, np.array(uv), skin], 1), tri=tri)
 
 
 def paint_hair(name):
-    """Ảnh sợi tóc đen chạy dọc từ đường ngôi tới ngọn."""
+    """Ảnh sợi tóc đen chạy dọc từ chân tới ngọn."""
     rng = np.random.default_rng(4)
     x = rng.normal(size=512)
     fine = sum(np.interp(np.arange(512), np.arange(0, 513, k), np.append(v := rng.normal(size=512 // k), v[0])) * w for k, w in ((2, .5), (8, .6), (32, .5)))
     y = np.linspace(0, 1, 256)[:, None]
-    shine = np.exp(-((y - .42) / .13) ** 2) * .9 + .25
-    grey = np.clip(26 + (fine[None] * 9 + 8) * shine + x[None] * 2, 8, 90)
+    shine = np.exp(-((y - .42) / .16) ** 2) * .9 + .2
+    grey = np.clip(14 + (fine[None] * 9 + 8) * shine + x[None] * 2, 6, 80)
     save(Image.fromarray(np.stack([grey * 1.06, grey * .98, grey], 2).astype('u1')), name, 256, 85)
 
 

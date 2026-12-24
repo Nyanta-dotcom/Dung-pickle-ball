@@ -14,12 +14,12 @@ import { serveAim, type Game } from './rules.ts';
 import type { View } from './stroke.ts';
 
 const BALL_SCALE = 1.4; // vẽ bóng to hơn thật cho dễ nhìn, và càng xa máy quay càng to thêm
-const ME: Look = { shirt: '#5fb0ff', accent: 0xffc928, tie: true, hair: '#ffffff', pale: false };
+const ME: Look = { shirt: '#d3d0de', accent: 0xffc928, tie: true, hair: '#ffffff', pale: true };
 /** Ba đối thủ theo từng mức khó. */
 const RIVALS: Look[] = [
   { shirt: '#ffd45c', accent: 0x2fbf71, tie: false, hair: '#c98a5a', pale: true, cap: 0xe8513a },
   { shirt: '#c9f2d4', accent: 0x3a6bff, tie: true, hair: '#ffffff', pale: true, glasses: true },
-  { shirt: '#ffffff', accent: 0xe5262f, tie: true, hair: '#ffffff', pale: false },
+  { shirt: '#5fb0ff', accent: 0xe5262f, tie: false, hair: '#ffffff', pale: false },
 ];
 const OUT = 0xff4030; // màu dấu rơi khi bóng sẽ ra ngoài
 const makeView = (): View => ({
@@ -212,9 +212,11 @@ export async function createScene(canvas: HTMLCanvasElement) {
     const w = g.world;
     const p = w.players[side];
     const v = views[side];
-    const s = -sign(side);
+    const front = side === 0 && g.state === 'menu'; // ở menu thì quay mặt lại cho người chơi thấy nhân vật của mình
+    const s = front ? 1 : -sign(side);
     Object.assign(v, { x: p.pos.x * s, z: p.pos.z * s, vx: p.vel.x * s, vz: p.vel.z * s });
-    turn(v.ball, w.ball.pos, side);
+    if (front) Object.assign(v.ball, { x: p.pos.x - 0.6, y: 1.5, z: p.pos.z + 4 });
+    else turn(v.ball, w.ball.pos, side);
     const serving = g.state === 'serve' && w.server === side;
     const c = w.live && w.lastHit !== side ? findContact(p, side, w.hits <= 2) : null;
     const at = serving && g.toss ? w.ball.pos : c?.pos;
@@ -227,7 +229,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
     v.over = (g.state === 'point' && g.timer > 0.3) || g.state === 'win' || g.state === 'lose';
     v.happy = g.loser !== side;
     v.mood = g.score[0] + g.score[1] * 2 + side;
-    people[side].update(v, dt, side === 0);
+    people[side].update(v, dt, side === 0 && !front);
   }
 
   return {
@@ -281,6 +283,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
       ball.rotation.z -= (w.ball.vel.x / BALL_R) * dt * 0.25;
       const grow = clamp(eye.distanceTo(ball.position) / 9, 1, 1.75);
       ball.scale.setScalar(BALL_SCALE * grow);
+      ball.visible = shadow.visible = g.state !== 'menu';
       ghost.visible = w.live; // bóng còn trên tay thì khuất là đúng
       shadow.position.set(pos.x, 0.022, pos.z);
       shadow.scale.setScalar(grow + pos.y * 0.35);
