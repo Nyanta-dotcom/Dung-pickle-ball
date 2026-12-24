@@ -1,11 +1,11 @@
 /** Các nấc đồ họa, từ nhẹ tới nặng. ratio: số điểm vẽ cho mỗi điểm ảnh CSS. */
 export const LEVELS = [
-  { name: 'Rất thấp', ratio: 0.55, glow: false, samples: 0, shadows: false },
-  { name: 'Thấp', ratio: 0.85, glow: false, samples: 0, shadows: false },
-  { name: 'Vừa', ratio: 1, glow: true, samples: 0, shadows: true },
-  { name: 'Cao', ratio: 1.5, glow: true, samples: 4, shadows: true },
+  { name: 'Rất thấp', ratio: 0.7, glow: false, samples: 0, shadows: false },
+  { name: 'Thấp', ratio: 1, glow: false, samples: 0, shadows: false },
+  { name: 'Vừa', ratio: 1, glow: true, samples: 4, shadows: true },
+  { name: 'Cao', ratio: 2, glow: true, samples: 4, shadows: true },
 ];
-export const START_LEVEL = 2;
+export const START_LEVEL = 3;
 
 const SLOW = 0.023; // giây mỗi khung, khoảng 43 FPS
 

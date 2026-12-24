@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SUN } from './arena.ts';
 import skinMale from './assets/da-nam.webp?inline';
 import shoesWhite from './assets/giay-05.webp?inline';
 import eyes from './assets/mat.webp?inline';
@@ -7,6 +7,7 @@ import browMap from './assets/may-001.webp?inline';
 import rivalFile from './assets/tanbinh.glb?inline';
 import rivalShirt from './assets/tanbinh-ao.webp?inline';
 import hairCurtain from './assets/toc-hoc-sinh.webp?inline';
+import { loadTexture, parseGlb } from './load.ts';
 import { clamp } from './physics.ts';
 import { createStroke, type View } from './stroke.ts';
 
@@ -16,19 +17,6 @@ const GRIP = 0.035; // tay nắm dưới cổ vợt chừng này
 
 const WRIST = 0.8; // cổ tay gập tối đa, radian
 const IDENTITY = new THREE.Quaternion();
-
-const loader = new GLTFLoader();
-const images = new THREE.TextureLoader();
-/** Đọc thẳng từ data URI, không dùng fetch, để chạy được cả khi mở tệp bằng cách bấm đúp. */
-const parse = (uri: string) =>
-  loader.parseAsync(Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer, '');
-const texture = async (uri: string) => {
-  const map = await images.loadAsync(uri);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.flipY = false;
-  map.anisotropy = 4;
-  return map;
-};
 
 /** Gốc tọa độ ở giữa mặt vợt, cán hướng xuống -y, lòng bàn tay ở phía -z. */
 function createPaddle(edge: number) {
@@ -174,6 +162,20 @@ function createRig(body: THREE.Object3D) {
 
 const Y = new THREE.Vector3(0, 1, 0);
 
+/** Bóng đổ cho nấc đồ họa thấp: ép thân người xuống mặt sân theo hướng nắng, không cần bản đồ bóng. Stencil giữ cho chỗ chồng nhau không đậm gấp đôi. */
+const flatShadow = new THREE.MeshBasicMaterial({
+  color: new THREE.Color(0.01, 0.03, 0.07), opacity: 0.74, transparent: true, depthWrite: false,
+  stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+});
+flatShadow.onBeforeCompile = (shader) => {
+  shader.uniforms.sun = { value: SUN.dir };
+  shader.vertexShader = `uniform vec3 sun;\n${shader.vertexShader.replace('#include <project_vertex>', `vec4 onFloor = modelMatrix * vec4(transformed, 1.0);
+    onFloor.xz -= sun.xz / sun.y * max(0.0, onFloor.y);
+    onFloor.y = 0.012;
+    vec4 mvPosition = viewMatrix * onFloor;
+    gl_Position = projectionMatrix * mvPosition;`)}`;
+};
+
 /** Hướng bàn tay trái của người nhìn về -z: ngón tay chỉ về fingers, mu bàn tay về back. */
 const leftHand = (fingers: [number, number, number], back: [number, number, number]) => {
   const y = new THREE.Vector3(...fingers).normalize();
@@ -189,13 +191,34 @@ const HANGING = new THREE.Quaternion().setFromRotationMatrix(
 const OFFER_FACING = leftHand([0.45, 0.05, -1], [0, -1, 0]).premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI)); // ngửa lòng bàn tay nâng bóng
 const RELAXED_FACING = RELAXED.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI));
 
+/** Lưới thưa dùng chung đỉnh với lưới gốc: các đỉnh nằm trong cùng một ô vuông cạnh cell gộp làm một, trừ khi khác chỗ trên ảnh màu. */
+function coarsen(fine: THREE.BufferGeometry, cell: number) {
+  const at = fine.getAttribute('position');
+  const uv = fine.getAttribute('uv');
+  const first = new Map<string, number>();
+  const same = Array.from({ length: at.count }, (_, i) => {
+    const key = [at.getX(i), at.getY(i), at.getZ(i)].map((v) => Math.round(v / cell)).join() + (uv ? `|${Math.round(uv.getX(i) * 12)},${Math.round(uv.getY(i) * 12)}` : '');
+    if (!first.has(key)) first.set(key, i);
+    return first.get(key)!;
+  });
+  const old = fine.index!.array;
+  const kept: number[] = [];
+  for (let i = 0; i < old.length; i += 3) {
+    const [a, b, c] = [same[old[i]], same[old[i + 1]], same[old[i + 2]]];
+    if (a !== b && b !== c && c !== a) kept.push(a, b, c);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const name in fine.attributes) out.setAttribute(name, fine.attributes[name]);
+  return out.setIndex(kept);
+}
+
 /** Người hoàn chỉnh, dùng cho cả hai bên. shirt: màu nhuộm áo. */
 export async function createPerson(shirt: string, accent: number) {
   const height = 1.74;
   const paddle = createPaddle(accent);
   const root = new THREE.Group();
-  const body = (await parse(rivalFile)).scene;
-  const [skin, cloth, shoes, hair, brows, eye] = await Promise.all([skinMale, rivalShirt, shoesWhite, hairCurtain, browMap, eyes].map(texture));
+  const body = (await parseGlb(rivalFile)).scene;
+  const [skin, cloth, shoes, hair, brows, eye] = await Promise.all([skinMale, rivalShirt, shoesWhite, hairCurtain, browMap, eyes].map(loadTexture));
   const materials: Record<string, THREE.Material> = {
     skin: new THREE.MeshStandardMaterial({ map: skin, roughness: 0.6 }),
     // Áo hơi tự sáng để màu không bị chìm.
@@ -216,6 +239,25 @@ export async function createPerson(shirt: string, accent: number) {
   const size = new THREE.Box3().setFromObject(body);
   const scale = height / size.max.y;
   body.scale.setScalar(scale);
+
+  // Nấc thấp: lưới thưa cho nhẹ, và bóng ép phẳng thay cho bản đồ bóng.
+  const cheap: { mesh: THREE.Mesh; fine: THREE.BufferGeometry; coarse: THREE.BufferGeometry }[] = [];
+  const shadows: THREE.Mesh[] = [];
+  body.traverse((m) => {
+    if (!(m instanceof THREE.SkinnedMesh) || !m.castShadow) return;
+    cheap.push({ mesh: m, fine: m.geometry, coarse: coarsen(m.geometry, (m.name === 'skin' ? 0.006 : 0.014) / scale) }); // da để dày hơn cho còn nét mặt
+    const flat = new THREE.SkinnedMesh(coarsen(m.geometry, 0.035 / scale), flatShadow);
+    flat.bind(m.skeleton, m.bindMatrix);
+    shadows.push(flat);
+  });
+  for (const f of shadows) body.add(f);
+  for (const m of [...paddle.group.children] as THREE.Mesh[]) {
+    const flat = new THREE.Mesh(m.geometry, flatShadow);
+    flat.position.copy(m.position);
+    paddle.group.add(flat);
+    shadows.push(flat);
+  }
+  for (const f of shadows) f.frustumCulled = false;
 
   const rig = createRig(body);
   const [hips, spine, chest, neck, head] = ['hips', 'spine', 'chest', 'neck', 'head'].map(rig.bone);
@@ -277,6 +319,11 @@ export async function createPerson(shirt: string, accent: number) {
   root.add(body, paddle.group);
   return {
     root,
+    /** Nấc đồ họa thấp hay không. */
+    setCheap(on: boolean) {
+      for (const f of shadows) f.visible = on;
+      for (const { mesh, fine, coarse } of cheap) mesh.geometry = on ? coarse : fine;
+    },
     /** back: quay lưng lại camera, tức đứng ở bên z > 0. Xương tính khi root chưa xoay, xong mới xoay cả người nửa vòng quanh giữa sân. */
     update(v: View, dt: number, back: boolean) {
       root.rotation.y = 0;
@@ -311,7 +358,7 @@ export async function createPerson(shirt: string, accent: number) {
       const lean = (1 - held) * (0.4 + swing * 0.1 + deep * 0.28 - over * (0.42 + pull * 0.2)) + held * (happy ? -0.08 : 0.55);
       const yaw = (1 - held) * side * (swing * 0.5 - pull * (side > 0 ? 0.75 : 0.4));
       const roll = clamp(-vx * 0.07, -0.2, 0.2) * (1 - held);
-      walk(dt, emoting ? 0.15 : 0.3);
+      walk(dt, emoting ? 0.15 : 0.25);
       body.position.set(pos.x, 0, pos.z);
       hips.position.set(0, hipHeight + (hop - crouch + bounce) / scale, (-lean * 0.2) / scale);
       hips.updateWorldMatrix(true, true);

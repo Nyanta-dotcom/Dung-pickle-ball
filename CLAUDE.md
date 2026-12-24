@@ -14,7 +14,10 @@ Thắng được bằng cả hai cách: kiên nhẫn dink sát lưới, hoặc �
 - Trạng thái trận là một biến, chỉ đổi trong `rules.ts`. Mọi số cần chỉnh nằm trong `constants.ts`.
 - Ngẫu nhiên trong mô phỏng chỉ dùng `random(w)` có seed. Bước cố định 1/240 giây.
 - Không tạo object Three.js trong vòng lặp. Giao diện tiếng Việt.
-- Đồ họa (người dùng chốt 24/12/2026, thay phần "khối cơ bản, không asset" trong yêu cầu gốc): sân trường VNUK (`arena.ts`), nhân vật học sinh có xương (`characters.ts`, `stroke.ts`), `src/assets` dựng bằng `cong-cu/dung-nguoi.py`. Asset nhúng thẳng vào tệp HTML. Động tác chỉ đọc state, không ảnh hưởng cú đánh.
+- Đồ họa (người dùng chốt 24/12/2026, thay phần "khối cơ bản, không asset" trong yêu cầu gốc): sân trường VNUK và nhân vật học sinh có xương, đẹp hết mức có thể. Asset nhúng thẳng vào tệp HTML. Động tác chỉ đọc state, không ảnh hưởng cú đánh.
+- Phong cảnh đứng yên dựng và tính sáng sẵn trong Blender (`cong-cu/dung-may.py`, `dung-canh.py`, `dong-goi-canh.py` -> `src/assets/canh`), `arena.ts` chỉ dán ảnh lên nên máy không có card đồ họa vẫn thấy đẹp. Muốn đổi nhà, cây, màu sân, kích thước sân thì sửa `dung-canh.py` rồi dựng lại (khoảng 1 giờ), không vẽ thêm bằng code trong `arena.ts`.
+- Hướng và độ sáng nắng (`SUN`), `PEAK` trong `arena.ts` phải trùng với các tệp trong `cong-cu`. Máy quay chỉ nhìn về -z trong khoảng 60 độ mỗi bên; quay chỗ khác thì phải dựng lại ảnh.
+- Nhân vật dựng bằng `cong-cu/dung-nguoi.py` (`characters.ts`, `stroke.ts`).
 - Không làm: đánh đôi, multiplayer, điện thoại, tài khoản, backend, lưu tiến trình, cửa hàng, nâng cấp, độ xoáy, model nhân vật thật.
 - Một lỗi sửa 3 lần chưa được thì dừng và báo nguyên nhân.
 

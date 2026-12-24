@@ -7,10 +7,10 @@
     <title>Pickleball 3D</title>
     <meta name="claude:search" content="Game pickleball 3D đánh đơn với máy, 3 độ khó, chơi trên máy tính: WASD để chạy, chuột để ngắm, dink, đánh mạnh, lốp, luật kitchen." />
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #e6cfae; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #a9c6d6; }
       canvas { display: block; }
       .playing canvas { cursor: none; }
-      body { --ink: #0e1c2c; --ball: #e4f23a; --court: #2a62a3; --kitchen: #7fb0de; color: #fff; font: 600 16px/1.4 "Bahnschrift", "Segoe UI", system-ui, sans-serif; user-select: none; }
+      body { --ink: #0e1c2c; --ball: #e4f23a; --court: #28558f; --wall: #b7d6c8; --band: #64748b; --sign: #1a4a9c; color: #fff; font: 600 16px/1.4 "Bahnschrift", "Segoe UI", system-ui, sans-serif; user-select: none; }
       [hidden] { display: none !important; }
       #loading { position: fixed; inset: 45% 0 auto; text-align: center; color: var(--ink); font-size: 20px; }
 
@@ -33,27 +33,33 @@
       #power { width: 76px; height: 9px; background: #0009; border: 1px solid #fff; }
       #power i { display: block; height: 100%; background: var(--ball); transform-origin: left; }
 
-      .panel { position: fixed; inset: 0; margin: auto; box-sizing: border-box; width: min(760px, 100% - 24px); height: fit-content; max-height: calc(100% - 24px); overflow: auto; padding: 30px 34px 32px; background: var(--ink); }
+      /* Bảng chữ là một mảng tường tháp VNUK: xanh bạc hà, sọc xám, tên nổi màu xanh dương. */
+      .panel { position: fixed; inset: 0; margin: auto; box-sizing: border-box; width: min(760px, 100% - 24px); height: fit-content; max-height: calc(100% - 24px); overflow: auto; padding: 58px 34px 32px; color: var(--ink); background: linear-gradient(var(--band), var(--band)) 0 18px / 100% 20px no-repeat, var(--wall); }
+      #menu { inset: 0 auto 0 0; margin: 0; width: clamp(500px, 29vw, 640px); height: 100%; max-height: none; display: flex; flex-direction: column; gap: clamp(16px, 4vh, 46px); padding: 74px 38px 66px; font-size: clamp(16px, 0.95vw, 21px);
+        background: linear-gradient(var(--band), var(--band)) 0 24px / 100% 26px no-repeat, linear-gradient(var(--band), var(--band)) 0 calc(100% - 22px) / 100% 26px no-repeat, var(--wall); }
       .panel.small { width: min(440px, 100% - 24px); text-align: center; }
       h1, h2 { margin: 0; line-height: 1.05; font-weight: 700; }
-      h1 { font-size: 54px; }
+      h1 { font-size: 4.2em; letter-spacing: -1px; color: var(--sign); text-shadow: 0 1px #cfe6db, 2px 3px 0 #7d9c90; }
       h2 { font-size: 42px; }
-      .panel p { margin: 10px 0 0; font-weight: 400; font-size: 17px; }
+      .panel p { margin: 10px 0 0; font-weight: 400; font-size: 1.05em; }
       .row { display: flex; gap: 10px; margin-top: 20px; }
       .row button { flex: 1; }
       button { min-height: 46px; padding: 6px 18px; font: inherit; font-size: 18px; color: var(--ink); background: var(--ball); border: 0; cursor: pointer; }
+      .panel button { box-shadow: 0 3px 0 #7d9c90; }
+      .panel button:active { translate: 0 2px; box-shadow: 0 1px 0 #7d9c90; }
       button:hover { background: #f4ff6b; }
       button.quiet { color: #fff; background: #2b3f55; }
       button.quiet:hover { background: #3a536e; }
-      button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-      #mute { position: fixed; left: 14px; top: 14px; min-height: 40px; font-size: 15px; background: var(--ink); }
-      .how { display: grid; grid-template-columns: 1fr 190px; gap: 30px; margin-top: 26px; align-items: start; }
+      button:focus-visible { outline: 3px solid var(--sign); outline-offset: 2px; }
+      #mute { position: fixed; right: 14px; top: 14px; min-height: 40px; font-size: 15px; background: var(--ink); }
+      .how { display: grid; grid-template-columns: 1fr 118px; gap: 22px; align-items: center; }
+      .how p { margin: 0; }
       dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; margin: 0; }
-      dt { color: var(--ball); }
+      dt { color: var(--sign); }
       dd { margin: 0; font-weight: 400; }
       svg text { fill: #fff; font-size: 12px; text-anchor: middle; }
-      #slow { margin-top: 18px; padding: 10px 14px; background: #7a2a1c; font-size: 15px; }
-      @media (max-width: 640px) { .how { grid-template-columns: 1fr; } .how svg { display: none; } }
+      #menu #slow { margin: auto 0 0; padding: 10px 14px; color: #fff; background: #7a2a1c; font-size: 15px; }
+      @media (max-height: 840px) { #menu { gap: 14px; padding: 64px 32px 60px; font-size: 15px; } h1 { font-size: 3.4em; } #menu .row { margin-top: 14px; } #menu #slow { padding: 7px 12px; font-size: 14px; } }
     </style>
   </head>
   <body>
@@ -64,24 +70,24 @@
     <div id="power" hidden><i></i></div>
 
     <section id="menu" class="panel" hidden>
-      <h1>Pickleball</h1>
-      <p>Đấu đơn với máy, ai được 11 điểm và hơn 2 thì thắng. Chọn độ khó để vào trận.</p>
-      <div id="levels" class="row"></div>
+      <div>
+        <h1>Pickleball</h1>
+        <p>Đấu đơn với máy giữa sân trường VNUK. Ai được 11 điểm và hơn 2 thì thắng.</p>
+        <div id="levels" class="row"></div>
+      </div>
+      <dl>
+        <dt>WASD / mũi tên</dt><dd>chạy</dd>
+        <dt>Chuột</dt><dd>ngắm chỗ bóng rơi</dd>
+        <dt>Nhấn trái nhanh</dt><dd>dink, thả bóng ngắn sát lưới</dd>
+        <dt>Giữ trái rồi thả</dt><dd>đánh mạnh, giữ càng lâu càng nhanh</dd>
+        <dt>Nhấn phải</dt><dd>lốp bóng qua đầu</dd>
+        <dt>Esc</dt><dd>tạm dừng</dd>
+      </dl>
       <div class="how">
-        <div>
-          <dl>
-            <dt>WASD / mũi tên</dt><dd>chạy</dd>
-            <dt>Chuột</dt><dd>ngắm chỗ bóng rơi</dd>
-            <dt>Nhấn trái nhanh</dt><dd>dink, thả bóng ngắn sát lưới</dd>
-            <dt>Giữ trái rồi thả</dt><dd>đánh mạnh, giữ càng lâu càng nhanh</dd>
-            <dt>Nhấn phải</dt><dd>lốp bóng qua đầu</dd>
-            <dt>Esc</dt><dd>tạm dừng</dd>
-          </dl>
-          <p>Kitchen là vùng xanh nhạt sát lưới: chân còn chạm vùng này thì không được đánh bóng chưa nảy. Cú giao và cú trả giao đều phải để bóng nảy một lần rồi mới được đánh.</p>
-        </div>
+        <p>Kitchen là vùng xanh nhạt sát lưới: chân còn chạm vùng này thì không được đánh bóng chưa nảy. Cú giao và cú trả giao đều phải để bóng nảy một lần rồi mới được đánh.</p>
         <svg viewBox="0 0 190 236" aria-hidden="true">
-          <rect x="35" y="4" width="120" height="228" fill="#2a62a3" stroke="#fff" stroke-width="2" />
-          <rect x="35" y="80" width="120" height="76" fill="#7fb0de" stroke="#fff" stroke-width="2" />
+          <rect x="35" y="4" width="120" height="228" fill="#28558f" stroke="#fff" stroke-width="2" />
+          <rect x="35" y="80" width="120" height="76" fill="#6ea3c9" stroke="#fff" stroke-width="2" />
           <path d="M95 4v76M95 156v76" stroke="#fff" stroke-width="2" />
           <path d="M26 118h138" stroke="#0e1c2c" stroke-width="5" />
           <text x="95" y="103">Kitchen</text>
@@ -89,6 +95,7 @@
           <circle cx="122" cy="222" r="5" fill="#e4f23a" />
           <path d="M120 212 68 44" stroke="#e4f23a" stroke-width="2" stroke-dasharray="5 5" />
         </svg>
+
       </div>
       <p id="slow" hidden>Trình duyệt đang không dùng card đồ họa nên game sẽ chậm và mờ. Mở Cài đặt của Chrome hoặc Edge, mục Hệ thống, bật “tăng tốc đồ họa”, rồi mở lại trình duyệt.</p>
     </section>

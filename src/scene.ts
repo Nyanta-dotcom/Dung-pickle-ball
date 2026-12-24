@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { createArena } from './arena.ts';
+import { canvasTexture, createArena, SUN } from './arena.ts';
 import { createPerson } from './characters.ts';
 import { BALL_R, C, CHARGE, COURT, HIT_Y, SERVE } from './constants.ts';
 import { createEffects } from './effects.ts';
@@ -22,40 +22,62 @@ const makeView = (): View => ({
   x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, offer: false, over: false, happy: false,
 });
 
+/** Tắt tăng tốc phần cứng thì trình duyệt vẽ 3D bằng CPU, rất chậm. */
+function drawsByCpu() {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = info ? gl!.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|basic render|software/i.test(name);
+}
+
 export async function createScene(canvas: HTMLCanvasElement) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const software = drawsByCpu();
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, stencil: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1;
 
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x8fa3a8);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 220);
-  const arena = createArena(scene, renderer);
-  // Ánh sáng môi trường lấy từ chính bầu trời, nên da và vải ăn màu đúng cảnh.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const skyOnly = new THREE.Scene();
-  skyOnly.add(arena.sky);
-  scene.environment = pmrem.fromScene(skyOnly, 0.02, 0.1, 200).texture;
-  scene.environmentIntensity = 0.6;
-  scene.add(arena.sky);
-  pmrem.dispose();
+  const arena = await createArena(scene, renderer);
 
-  const haze = new THREE.HemisphereLight(0xffe6c8, 0x9a8f7c);
-  const sun = new THREE.DirectionalLight(0xffd59a, 2.7); // nắng chiều, thấp và vàng
-  sun.position.set(-10.5, 9.5, 5.5);
+  // Nắng và ánh trời đúng như lúc nướng cảnh, nên nhân vật đứng vào là ăn khớp.
+  const haze = new THREE.HemisphereLight(new THREE.Color(0.45, 0.82, 1.48), new THREE.Color(0.64, 1.06, 1.45)); // thay ánh sáng môi trường ở nấc thấp
+  const sun = new THREE.DirectionalLight(SUN.color, SUN.power);
+  sun.position.copy(SUN.dir).multiplyScalar(16);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 32 });
   sun.shadow.radius = 3;
   sun.shadow.bias = -0.0005;
-  const front = new THREE.DirectionalLight(0xffffff, 0.5); // từ phía người chơi, cho mặt đối thủ khỏi tối
-  front.position.set(1, 2.6, 5);
-  scene.add(haze, sun, front);
+  scene.add(haze, sun);
+  // Mặt sân đã có sẵn bóng cây và bóng lưới, lớp này chỉ nhận thêm bóng người.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 24).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: new THREE.Color(0.01, 0.03, 0.07), opacity: 0.78, depthWrite: false }));
+  floor.position.y = 0.006;
+  floor.receiveShadow = true;
+  scene.add(floor);
 
   const effects = createEffects(scene);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.86, 1.15, 0.06) }));
+  // Bóng pickleball: vỏ nhựa vàng chanh có 40 lỗ.
+  const holes = canvasTexture(512, 256, (c) => {
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, 512, 256);
+    c.fillStyle = '#4c5a10';
+    for (let i = 0; i < 40; i++) {
+      const lat = Math.asin(1 - (2 * i + 1) / 40);
+      c.beginPath();
+      c.ellipse(((i * 0.618) % 1) * 512, 128 - (lat / Math.PI) * 256, Math.min(90, 11 / Math.cos(lat)), 11, 0, 0, 7);
+      c.fill();
+    }
+  });
+  // transparent để bóng vẽ sau cành cây sát máy quay, lúc nào cũng thấy bóng.
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 24, 16), new THREE.MeshBasicMaterial({ map: holes, color: new THREE.Color(0.95, 1.25, 0.07), transparent: true }));
+  ball.renderOrder = 5;
   // Viền tối quanh bóng, để bóng không chìm vào nền sáng.
-  const outline = new THREE.Mesh(ball.geometry, new THREE.MeshBasicMaterial({ color: 0x141826, side: THREE.BackSide }));
+  const outline = new THREE.Mesh(ball.geometry, new THREE.MeshBasicMaterial({ color: 0x141826, side: THREE.BackSide, transparent: true }));
+  outline.renderOrder = 4;
   outline.scale.setScalar(1.22);
   ball.add(outline);
   ball.scale.setScalar(BALL_SCALE);
@@ -82,7 +104,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
   scene.add(...people.map((p) => p.root));
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.5, 1);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.5, 1.1);
   // Phần phát sáng vốn mờ, tính ở nửa độ phân giải là đủ và nhẹ hơn nhiều.
   const bloomSize = bloom.setSize.bind(bloom);
   bloom.setSize = (w, h) => bloomSize(w / 2, h / 2);
@@ -99,7 +121,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
     renderer.setSize(innerWidth, innerHeight);
     composer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
-    camera.fov = clamp(96 / camera.aspect, 50, 78);
+    camera.fov = clamp(100 / camera.aspect, 52, 78);
     camera.updateProjectionMatrix();
   }
   /** Nấc thấp: thay mọi vật liệu vật lý bằng bản rẻ hơn. */
@@ -130,18 +152,19 @@ export async function createScene(canvas: HTMLCanvasElement) {
       target.dispose(); // cấp phát lại với số mẫu mới
     }
     setPlain(!shadows);
-    haze.intensity = shadows ? 0.6 : 1.5; // vật liệu rẻ không nhận sáng từ bầu trời nên bù bằng đèn này
-    sun.castShadow = shadows;
+    haze.intensity = shadows ? 0 : 1; // vật liệu rẻ không nhận sáng từ môi trường nên bù bằng đèn này
+    sun.castShadow = floor.visible = shadows;
+    for (const p of people) p.setCheap(!shadows);
     resize();
   }
   addEventListener('resize', resize);
-  // Tắt tăng tốc phần cứng thì trình duyệt vẽ 3D bằng CPU, rất chậm.
-  const gl = renderer.getContext();
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
-  const software = /swiftshader|llvmpipe|basic render|software/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '');
+  if (software) arena.lightTextures();
   setLevel(software ? 0 : START_LEVEL);
 
-  const eye = new THREE.Vector3(0, 4.5, 11.4);
+  // Màn hình chọn độ khó: máy quay hạ thấp, nhìn trọn tòa nhà, sân nằm bên phải bảng chữ.
+  const eye = new THREE.Vector3(0, 3.3, 13);
+  const look = new THREE.Vector3(-4.6, 2.7, -2.6);
+  const goal = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const screen = { x: 0, y: 0 };
   let path: Sample[] = [];
@@ -222,6 +245,8 @@ export async function createScene(canvas: HTMLCanvasElement) {
       const shake = effects.update(pos, dt, !holding);
 
       ball.position.copy(pos);
+      ball.rotation.x += (w.ball.vel.z / BALL_R) * dt * 0.25; // lăn chậm hơn thật để mắt kịp thấy lỗ bóng
+      ball.rotation.z -= (w.ball.vel.x / BALL_R) * dt * 0.25;
       shadow.position.set(pos.x, 0.022, pos.z);
       shadow.scale.setScalar(1 + pos.y * 0.35);
 
@@ -238,18 +263,24 @@ export async function createScene(canvas: HTMLCanvasElement) {
       aim.scale.setScalar(clamp((eye.z - target.z) / 10, 1, 1.7)); // ở xa thì to hơn cho dễ thấy
       aim.material.color.set(target.z > -COURT.kitchen ? 0x8dff9a : 0xffffff); // xanh lá: đang ngắm vào kitchen
       const now = canHit(w, 0);
+      reach.visible = g.state !== 'menu';
       reach.position.set(me.pos.x, 0.018, me.pos.z);
       reach.scale.setScalar(C.reach);
       reach.material.color.set(now ? 0x6dff4a : 0xffffff);
       reach.material.opacity = now ? 1 : 0.45;
       kitchenLine.visible = inKitchen(me);
 
-      const k = 1 - Math.exp(-dt * 7);
-      eye.x += (me.pos.x * 0.72 - eye.x) * k;
-      eye.z += (Math.max(me.pos.z, 3.2) + 4.5 - eye.z) * k;
       const t = performance.now();
+      const menu = g.state === 'menu';
+      const k = 1 - Math.exp(-dt * (menu ? 1.5 : 7));
+      if (menu) goal.set(Math.sin(t * 0.00016) * 0.9, 3.3, 13);
+      else goal.set(me.pos.x * 0.72, 4.2, Math.max(me.pos.z, 3.2) + 5.4);
+      eye.lerp(goal, k);
+      if (menu) goal.set(eye.x - 4.6, 2.7, eye.z - 15.6);
+      else goal.set(eye.x * 0.8, 0, eye.z - 15.7);
+      look.lerp(goal, k);
       camera.position.set(eye.x + Math.sin(t * 0.09) * shake * 0.02, eye.y + Math.cos(t * 0.11) * shake * 0.02, eye.z);
-      camera.lookAt(eye.x * 0.8, 0, eye.z - 11.8);
+      camera.lookAt(look);
       camera.updateMatrixWorld();
       arena.update(dt);
       if (LEVELS[level].glow) composer.render(dt);
