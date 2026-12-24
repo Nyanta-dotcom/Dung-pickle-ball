@@ -1,19 +1,29 @@
-# Pickleball 3D (bản thử)
-Đấu đơn với máy trên nửa sân dọc (skinny singles), góc nhìn thứ nhất, sân trường VNUK. Vite + TypeScript + three. Tách riêng khỏi game bóng bàn ở `D:\game bóng bàn 3d`.
+# Pickleball 3D
+Game web đánh đơn, 1 người đấu với máy, chơi trên máy tính. Yêu cầu đầy đủ: `PROMPT-pickleball.md`.
 
-Chạy: `npm install`, `npm run dev`. Kiểm tra: `npm test`, `npm run build`. Chơi ngay: bấm đúp `choi-pickleball.html`. Thêm `?debug` để chỉnh số.
+Chạy: `npm install`, `npm run dev`. Kiểm tra: `npm test`, `npm run build`. Thêm `?debug` vào URL để chỉnh số. `choi-game.html` là bản một tệp, bấm đúp là chơi.
+
+## Mục tiêu
+Thắng được bằng cả hai cách: kiên nhẫn dink sát lưới, hoặc đánh mạnh đúng lúc. Nếu đánh mạnh luôn là tốt nhất thì chưa đạt.
 
 ## Quy tắc
-- YAGNI, KISS, DRY. Giao diện tiếng Việt.
-- `physics.ts`, `players.ts`, `rules.ts` không import three. Luồng một chiều: input + máy -> vật lý -> luật -> vẽ. Trạng thái chỉ đổi trong `rules.ts`.
-- Ngẫu nhiên trong mô phỏng chỉ dùng `random(w)` có seed.
-- Chưa làm: đánh đôi, độ xoáy, nhiều đối thủ, nâng cấp, nhiều sân. Chờ người dùng chơi thử thấy vui rồi mới bàn.
-
-## Cách chơi được mã hóa
-- Người tự chạy tới bóng (`runTo`), người chơi điều khiển vợt so với thân. Vung nhẹ là dink, vung mạnh là đánh sâu, bóng cao trên 1,3 m là đập (`swingShot`). Chỉ giơ vợt đỡ thì bóng bổng hoặc văng.
-- Vô-lê chỉ từ cú thứ ba (`mayVolley`). Chân trong kitchen khi vô-lê, hoặc bị đà kéo vào sau đó, là lỗi (`watchKitchen`).
-- Mỗi pha một điểm, ai thắng pha thì giao, chạm 7 hơn 2.
-- `stroke.ts` chỉ để vẽ. Tư thế theo ảnh người dùng gửi: vợt dựng khi chờ, chúc xuống khi dink, duỗi tay khi đập. Trong ảnh "thuận tay / trái tay", hình trái tay thực ra vẫn là thuận tay, nên trái tay làm theo kỹ thuật chuẩn.
+- Vite + TypeScript thuần + three. Chỉ thêm `@types/three`, `vitest`. YAGNI, KISS, DRY. Không gọi subagent.
+- Luồng một chiều: input/ai -> player -> physics -> rules -> render. `physics`, `player`, `ai`, `rules` không import three.
+- `input.ts` và `ai.ts` cùng tạo ra một kiểu `Intent`; máy không gian lận. Các mức khó chỉ khác nhau bằng dữ liệu.
+- `physics.step` trả về mảng sự kiện, `player` thêm sự kiện `hit`. Không có event bus.
+- Trạng thái trận là một biến, chỉ đổi trong `rules.ts`. Mọi số cần chỉnh nằm trong `constants.ts`.
+- Ngẫu nhiên trong mô phỏng chỉ dùng `random(w)` có seed. Bước cố định 1/240 giây.
+- Không tạo object Three.js trong vòng lặp. Dựng bằng khối cơ bản, không tải asset. Giao diện tiếng Việt.
+- Không làm: đánh đôi, multiplayer, điện thoại, tài khoản, backend, lưu tiến trình, cửa hàng, nâng cấp, độ xoáy, model nhân vật thật.
+- Một lỗi sửa 3 lần chưa được thì dừng và báo nguyên nhân.
 
 ## Tọa độ
-x sang phải, y lên, z về phía người chơi, mét. Lưới ở z = 0. Người chơi z > 0.
+Mét. x sang phải, y lên, z về phía người chơi. Lưới ở z = 0. Người chơi (bên 0) ở z > 0, máy (bên 1) ở z < 0.
+
+## Giai đoạn
+Build + test đạt rồi mới commit. DỪNG sau giai đoạn 2, người dùng đồng ý mới làm tiếp.
+1. Dự án và file này
+2. Sân, vật lý, di chuyển, 3 loại cú, máy mức Dễ, dấu hiệu đọc tình huống, bảng ?debug (bóng hỏng thì phát quả mới)
+3. Giao bóng, toàn bộ luật, một trận hoàn chỉnh
+4. Máy 3 mức, cân bằng dink và đánh mạnh
+5. Âm thanh, đồ họa, hiệu ứng, giao diện hoàn chỉnh
