@@ -1,0 +1,612 @@
+"""Dựng nhân vật và đôi tay từ dữ liệu CC0 của MakeHuman. Chỉ cần chạy lại khi muốn đổi nhân vật.
+
+python3 cong-cu/dung-nguoi.py <thư mục data của repo makehuman> <thư mục data của gói makehuman-data> <thư mục ra>
+Cần numpy và pillow.
+"""
+import json, re, struct, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image, ImageFilter
+
+REPO, DATA, OUT = map(Path, sys.argv[1:4])
+OUT.mkdir(parents=True, exist_ok=True)
+norm = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
+
+# --- Khung xương rút gọn: tên -> (cha, khớp gốc của MakeHuman) ---
+BONES = {
+    'hips': (None, 'root'), 'spine': ('hips', 'spine04'), 'chest': ('spine', 'spine02'), 'neck': ('chest', 'neck01'), 'head': ('neck', 'head'),
+}
+for S in 'LR':
+    BONES |= {
+        f'clavicle{S}': ('chest', f'clavicle.{S}'), f'upperarm{S}': (f'clavicle{S}', f'upperarm01.{S}'),
+        f'lowerarm{S}': (f'upperarm{S}', f'lowerarm01.{S}'), f'hand{S}': (f'lowerarm{S}', f'wrist.{S}'),
+        f'thigh{S}': ('hips', f'upperleg01.{S}'), f'calf{S}': (f'thigh{S}', f'lowerleg01.{S}'),
+        f'foot{S}': (f'calf{S}', f'foot.{S}'),
+    }
+NAMES = list(BONES)
+SKEL = json.loads((REPO / 'rigs/default.mhskel').read_text())
+SOURCE = {src: NAMES.index(n) for n, (_, src) in BONES.items()}
+FINGER = re.compile(r'(finger\d-\d)\.([LR])$')
+
+
+def ours(bone):
+    while bone not in SOURCE:
+        bone = SKEL['bones'][bone]['parent']
+    return SOURCE[bone]
+
+
+base = np.load(DATA / '3dobjs/base.npz')
+RAW = base['coord'].astype(float)
+N = len(RAW)
+weights = np.zeros((N, len(NAMES)))
+finger_w = {}
+for bone, pairs in json.loads((REPO / 'rigs/default_weights.mhw').read_text())['weights'].items():
+    ids, w = np.array([p[0] for p in pairs], int), np.array([p[1] for p in pairs])
+    weights[ids, ours(bone)] += w
+    if FINGER.match(bone):
+        finger_w[bone] = (ids, w)
+weights[weights.sum(1) == 0, 0] = 1
+weights /= weights.sum(1, keepdims=True)
+
+
+def target(name):
+    d = np.zeros((N, 3))
+    for line in (REPO / 'targets' / f'{name}.target').read_text().splitlines():
+        if line and line[0] != '#':
+            i, *xyz = line.split()
+            d[int(i)] = [float(v) for v in xyz]
+    return d
+
+
+def ranges(text):
+    out, t, i = [], text.split(), 0
+    while i < len(t):
+        if i + 2 < len(t) and t[i + 1] == '-':
+            out += range(int(t[i]), int(t[i + 2]) + 1); i += 3
+        else:
+            out.append(int(t[i])); i += 1
+    return out
+
+
+def fit(folder, body):
+    """Đọc một món mặc lên người (.mhclo): trả về đỉnh đã khớp cơ thể, trọng số, mặt, uv, đỉnh da cần giấu."""
+    path = next((DATA / folder).glob('*.mhclo'))
+    scale, rows, hide, mode = np.ones(3), [], [], ''
+    for line in path.read_text().splitlines():
+        t = line.split()
+        if not t or t[0] == '#':
+            continue
+        if t[0] in ('x_scale', 'y_scale', 'z_scale'):
+            k = 'xyz'.index(t[0][0])
+            scale[k] = abs(body[int(t[1]), k] - body[int(t[2]), k]) / float(t[3])
+        elif t[0] in ('verts', 'delete_verts'):
+            mode = t[0]
+        elif t[0][0].isalpha():
+            continue
+        elif mode == 'verts':
+            rows.append([float(v) for v in t] if len(t) > 1 else [float(t[0])] * 3 + [1, 0, 0, 0, 0, 0])
+        elif mode == 'delete_verts':
+            hide += ranges(line)
+    rows = np.array(rows)
+    ids, w = rows[:, :3].astype(int), rows[:, 3:6]
+    z = np.load(next((DATA / folder).glob('*.npz')))
+    return dict(pos=(body[ids] * w[..., None]).sum(1) + rows[:, 6:9] * scale, skin=(weights[ids] * w[..., None]).sum(1),
+                faces=z['fvert'].astype(int), uvs=z['fuvs'].astype(int), uv=z['texco'], hide=hide)
+
+
+def rot(axis, angle):
+    x, y, z = norm(axis)
+    c, s = np.cos(angle), np.sin(angle)
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + s * K + (1 - c) * K @ K
+
+
+def hand_axes(joint, S):
+    """Trục bàn tay: F dọc ngón, R về phía ngón cái, P hướng ra khỏi lòng bàn tay."""
+    wrist = joint(f'wrist.{S}')
+    bases = [joint(f'finger{i}-1.{S}') for i in range(2, 6)]
+    F = norm(bases[1] - wrist)
+    R = bases[0] - bases[3]
+    R = norm(R - F * (R @ F))
+    P = np.cross(F, R)
+    return wrist, bases, F, R, P if P[1] < 0 else -P  # lòng bàn tay úp xuống ở tư thế gốc
+
+
+def bend(body, joint, S, finger, turns):
+    """Xoay lần lượt từng đốt của một ngón (turns: ma trận theo trục gốc của ngón) rồi nướng vào lưới."""
+    moved, total = np.zeros_like(body), np.zeros(N)
+    M, T = np.eye(3), np.zeros(3)
+    for k, r in enumerate(turns, 1):
+        j = joint(f'{finger}-{k}.{S}')
+        M, T = M @ r, M @ (j - r @ j) + T
+        ids, w = finger_w[f'{finger}-{k}.{S}']
+        moved[ids] += (body[ids] @ M.T + T) * w[:, None]
+        total[ids] += w
+    body[:] = body * (1 - total[:, None]) + moved
+
+
+def chain(joint, S, finger):
+    """Ba khớp và đầu ngón."""
+    tail = SKEL['bones'][f'{finger}-3.{S}']['tail']
+    return [joint(f'{finger}-{k}.{S}') for k in (1, 2, 3)] + [joint.point(tail)]
+
+
+def solve(points, choices, cost):
+    """Chọn góc gập từng đốt sao cho cost nhỏ nhất, dò lưới rồi thu hẹp. choices: (trục, thấp, cao) theo độ."""
+    def place(angles):
+        M, out, turns = np.eye(3), [points[0]], [np.eye(3)] * 3
+        for (k, axis, _, _), a in zip(choices, angles):
+            turns[k] = turns[k] @ rot(axis, np.radians(a))
+        for k in range(3):
+            M = M @ turns[k]
+            out.append(out[-1] + M @ (points[k + 1] - points[k]))
+        return out, turns
+    best = np.array([(lo + hi) / 2 for _, _, lo, hi in choices], float)
+    span = np.array([(hi - lo) / 2 for _, _, lo, hi in choices], float)
+    value = cost(place(best)[0], best)
+    rng = np.random.default_rng(1)
+    for _ in range(3000):
+        trial = np.clip(best + rng.normal(size=len(best)) * span, [c[2] for c in choices], [c[3] for c in choices])
+        v = cost(place(trial)[0], trial)
+        if v < value:
+            value, best = v, trial
+        else:
+            span = np.maximum(span * .9985, .4)
+    return place(best)[1], value
+
+
+HANDLE_R, SKIN = 0.0165, 0.0065  # bán kính cán vợt, nửa bề dày ngón tay
+
+
+def grip_hand(body, joint):
+    """Cầm vợt pickleball kiểu bắt tay: bốn ngón quấn trọn quanh cán, ngón cái vắt ngang mặt trước, ngay trên ngón trỏ."""
+    S = 'R'
+    wrist, bases, F, R, P = hand_axes(joint, S)
+    depth = 0.012 + HANDLE_R * .8  # từ mặt phẳng các khớp tới trục cán
+    neck = bases[0] * .66 + joint('finger1-2.R') * .34 + F * .010 + P * (depth - .002)
+    heel = wrist + (bases[3] - wrist) * .66 + P * depth
+    Y = norm(neck - heel)
+    Z = -norm(P - Y * (P @ Y))
+    X = np.cross(Y, Z)
+    around = lambda q: np.linalg.norm((q - neck) - Y * ((q - neck) @ Y))
+    curl = np.cross(F, P)
+    mids = lambda pts: [(a + b) / 2 for a, b in zip(pts, pts[1:])]
+    for i in (2, 3, 4, 5):
+        pts = chain(joint, S, f'finger{i}')
+
+        def cost(q, a):
+            touch = [around(m) - HANDLE_R - SKIN for m in mids(q)]
+            return sum(t * t * (8 if t < 0 else 1) for t in touch) * 1e4 + ((a[1:3] - [70, 45]) ** 2).sum() * 2e-5
+        turns, v = solve(pts, [(0, curl, 10, 95), (1, curl, 15, 115), (2, curl, 5, 85), (0, P, -12, 12)], cost)
+        bend(body, joint, S, f'finger{i}', turns)
+    # Ngón cái: vắt ngang mặt trước của cán.
+    pts = chain(joint, S, 'finger1')
+    goal = neck + Y * .002 + P * (SKIN + HANDLE_R) + np.cross(Y, P) * 0
+    axis1, axis2 = norm(np.cross(norm(pts[3] - pts[0]), P)), P
+
+    def cost(q, a):
+        clear = min(0, (mids(q)[2] - neck) @ P - SKIN - .005)
+        return ((q[3] - goal) ** 2).sum() * 1e4 + clear * clear * 3e4 + (a ** 2).sum() * 2e-5
+    turns, v = solve(pts, [(0, axis1, -40, 60), (0, axis2, -50, 50), (0, F, -40, 40), (1, axis1, -10, 45), (1, axis2, -25, 25), (2, axis1, -10, 50), (2, axis2, -15, 15)], cost)
+    bend(body, joint, S, 'finger1', turns)
+    return neck, np.stack([X, Y, Z], 1)
+
+
+def relax_hand(body, joint, S):
+    wrist, bases, F, R, P = hand_axes(joint, S)
+    curl = np.cross(F, P)
+    for i, angles in zip(range(2, 6), LOOSE_CURLS):
+        bend(body, joint, S, f'finger{i}', [rot(curl, a) for a in np.radians(angles)])
+    return wrist + (np.mean(bases, 0) - wrist) * .8, F, P
+
+
+def cut(part, axis, value, keep_below):
+    """Cắt lưới tam giác bằng mặt phẳng, giữ một phía, đường cắt thẳng."""
+    P, tri = part['v'], part['tri']
+    d = (P[:, axis] - value) * (1 if keep_below else -1)
+    out, verts, cache = [], [P], {}
+    n = len(P)
+
+    def mid(a, b):
+        nonlocal n
+        key = (min(a, b), max(a, b))
+        if key not in cache:
+            t = d[a] / (d[a] - d[b])
+            verts.append((P[a] + (P[b] - P[a]) * t)[None])
+            cache[key] = n
+            n += 1
+        return cache[key]
+
+    for t in tri:
+        inside = [d[i] <= 0 for i in t]
+        if all(inside):
+            out.append(t)
+        elif any(inside):
+            poly = []
+            for k in range(3):
+                a, b = t[k], t[(k + 1) % 3]
+                if inside[k]:
+                    poly.append(a)
+                if inside[k] != inside[(k + 1) % 3]:
+                    poly.append(mid(a, b))
+            out += [[poly[0], poly[i], poly[i + 1]] for i in range(1, len(poly) - 1)]
+    return dict(v=np.concatenate(verts), tri=np.array(out))
+
+
+def part(pos, skin, faces, uvs, uv, normals=None):
+    """Đỉnh gộp: [vị trí 3, pháp tuyến 3, uv 2, trọng số xương]."""
+    tri = lambda q: np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
+    fv, ft = tri(faces), tri(uvs)
+    ok = (fv[:, 0] != fv[:, 1]) & (fv[:, 1] != fv[:, 2]) & (fv[:, 0] != fv[:, 2])
+    fv, ft = fv[ok], ft[ok]
+    if normals is None:
+        normals = normals_of(pos, fv)
+    pair, inv = np.unique(np.stack([fv.ravel(), ft.ravel()], 1), axis=0, return_inverse=True)
+    a, b = pair.T
+    t = uv[b].astype(float)
+    return dict(v=np.concatenate([pos[a], normals[a], np.stack([t[:, 0], 1 - t[:, 1]], 1), skin[a]], 1), tri=inv.reshape(-1, 3))
+
+
+def normals_of(pos, tri):
+    n = np.zeros_like(pos)
+    face = np.cross(pos[tri[:, 1]] - pos[tri[:, 0]], pos[tri[:, 2]] - pos[tri[:, 0]])
+    for k in range(3):
+        np.add.at(n, tri[:, k], face)
+    return norm(n)
+
+
+def quaternion(M):
+    K = np.array([[M[0, 0] - M[1, 1] - M[2, 2], 0, 0, 0], [M[0, 1] + M[1, 0], M[1, 1] - M[0, 0] - M[2, 2], 0, 0],
+                  [M[0, 2] + M[2, 0], M[1, 2] + M[2, 1], M[2, 2] - M[0, 0] - M[1, 1], 0],
+                  [M[2, 1] - M[1, 2], M[0, 2] - M[2, 0], M[1, 0] - M[0, 1], M.trace()]]) / 3
+    x, y, z, w = np.linalg.eigh(K)[1][:, 3]
+    return float(w), float(x), float(y), float(z)
+
+
+def write_glb(path, parts, joints, grips):
+    blob, views, acc = bytearray(), [], []
+
+    def add(a, kind, target_, normalized=False, bounds=False):
+        while len(blob) % 4:
+            blob.append(0)
+        ctype = {'f4': 5126, 'i1': 5120, 'u1': 5121, 'u2': 5123}[a.dtype.str[1:]]
+        views.append(dict(buffer=0, byteOffset=len(blob), byteLength=a.nbytes, **({'target': target_} if target_ else {})))
+        blob.extend(a.tobytes())
+        e = dict(bufferView=len(views) - 1, componentType=ctype, count=len(a) if kind != 'SCALAR' else a.size, type=kind)
+        if normalized:
+            e['normalized'] = True
+        if bounds:
+            e |= dict(min=a.min(0).tolist(), max=a.max(0).tolist())
+        acc.append(e)
+        return len(acc) - 1
+
+    used = [i for i, n in enumerate(NAMES) if n in joints]
+    index = {NAMES[i]: k for k, i in enumerate(used)}
+    nodes = []
+    for n in index:
+        p = BONES[n][0]
+        while p and p not in index:
+            p = BONES[p][0]
+        origin = joints[p] if p else np.zeros(3)
+        nodes.append(dict(name=n, translation=(joints[n] - origin).round(5).tolist(), parent=p))
+    for i, nd in enumerate(nodes):
+        kids = [j for j, m in enumerate(nodes) if m['parent'] == nd['name']]
+        if kids:
+            nd['children'] = kids
+    roots = [i for i, nd in enumerate(nodes) if nd['parent'] is None]
+    for nd in nodes:
+        del nd['parent']
+    for label, hand, pos, M in grips:  # cột của M là ba trục x, y, z
+        w, x, y, z = quaternion(M)
+        nodes[index[hand]]['children'] = [len(nodes)]
+        nodes.append(dict(name=label, translation=(pos - joints[hand]).tolist(), rotation=[x, y, z, w]))
+    ibm = np.stack([np.eye(4, dtype='f4')] * len(used))
+    for k, n in enumerate(index):
+        ibm[k, 3, :3] = -joints[n]
+    meshes = []
+    for name, p in parts.items():
+        v = p['v']
+        keep, inv = np.unique(p['tri'].ravel(), return_inverse=True)
+        v, tri = v[keep], inv.astype('u2')
+        W = v[:, 8:][:, used] + 1e-9
+        top = np.argsort(-W, 1)[:, :4]
+        w = np.take_along_axis(W, top, 1)
+        w = np.round(w / w.sum(1, keepdims=True) * 255)
+        w[:, 0] += 255 - w.sum(1)
+        n8 = np.zeros((len(v), 4), 'i1')
+        n8[:, :3] = np.round(norm(v[:, 3:6]) * 127)
+        attr = dict(POSITION=add(v[:, :3].astype('f4'), 'VEC3', 34962, bounds=True))
+        attr['NORMAL'] = add(n8, 'VEC3', 34962, True)
+        views[-1]['byteStride'] = 4
+        attr['TEXCOORD_0'] = add(np.round(np.clip(v[:, 6:8], 0, 1) * 65535).astype('u2'), 'VEC2', 34962, True)
+        attr['JOINTS_0'] = add(top.astype('u1'), 'VEC4', 34962)
+        attr['WEIGHTS_0'] = add(w.astype('u1'), 'VEC4', 34962, True)
+        meshes.append(dict(name=name, primitives=[dict(attributes=attr, indices=add(tri, 'SCALAR', 34963))]))
+        nodes.append(dict(name=name, mesh=len(meshes) - 1, skin=0))
+        roots.append(len(nodes) - 1)
+    skin = dict(joints=list(range(len(used))), inverseBindMatrices=add(ibm, 'MAT4', None))
+    while len(blob) % 4:
+        blob.append(0)
+    doc = dict(asset=dict(version='2.0'), extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'],
+               scene=0, scenes=[dict(nodes=roots)], nodes=nodes, meshes=meshes, skins=[skin], accessors=acc, bufferViews=views,
+               buffers=[dict(byteLength=len(blob))])
+    j = json.dumps(doc, separators=(',', ':')).encode()
+    j += b' ' * (-len(j) % 4)
+    path.write_bytes(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(blob)) + struct.pack('<I4s', len(j), b'JSON') + j
+                     + struct.pack('<I4s', len(blob), b'BIN\0') + bytes(blob))
+    print(path.name, path.stat().st_size // 1024, 'KB', sum(len(p['tri']) for p in parts.values()), 'tam giác')
+
+
+def shape(targets):
+    body = RAW.copy()
+    for name, w in targets.items():
+        body += target(name) * w
+    body[:, 1] -= body[:13378, 1].min()
+    return body * 0.1  # đơn vị gốc là đề-xi-mét
+
+
+def joint_of(body):
+    fixed = {k: body[v].mean(0) for k, v in SKEL['joints'].items()}
+    joint = lambda bone: fixed[SKEL['bones'][bone]['head']]
+    joint.point = fixed.get
+    return joint
+
+
+LOOSE_CURLS = [(10, 14, 8), (16, 20, 12), (20, 24, 14), (24, 26, 16)]
+
+
+def hands(body):
+    joint = joint_of(body)
+    neck, frame = grip_hand(body, joint)
+    palm, F, P = relax_hand(body, joint, 'L')
+    # 'grip': cổ vợt trong tay phải, y dọc cán về phía mặt vợt, z ra mu bàn tay.
+    # 'palm': giữa lòng bàn tay trái, y dọc ngón tay, z ra mu bàn tay.
+    grips = [('grip', 'handR', neck, frame), ('palm', 'handL', palm, np.stack([np.cross(F, -P), F, -P], 1))]
+    return {n: joint(src) for n, (_, src) in BONES.items()}, grips
+
+
+def body_part(body, faces_ok):
+    ok = (base['group'] == 0) & faces_ok
+    tri_all = np.concatenate([base['fvert'][base['group'] == 0][:, [0, 1, 2]], base['fvert'][base['group'] == 0][:, [0, 2, 3]]]).astype(int)
+    return part(body, weights, base['fvert'][ok].astype(int), base['fuvs'][ok].astype(int), base['texco'], normals_of(body, tri_all))
+
+
+def wristband(body, joints, S):
+    """Băng cổ tay: lấy đúng dải da ở cổ tay rồi phồng ra vài mi-li-mét."""
+    a, b = joints[f'lowerarm{S}'], joints[f'hand{S}']
+    t = (body - a) @ (b - a) / ((b - a) @ (b - a))
+    near = np.linalg.norm(body - (a + np.clip(t, 0, 1)[:, None] * (b - a)), axis=1) < 0.07
+    ok = ((t > 0.74) & (t < 0.95) & near)[base['fvert'].astype(int)].all(1)
+    p = body_part(body, ok)
+    v = p['v']
+    u = (v[:, :3] - a) @ (b - a) / ((b - a) @ (b - a))
+    lo, hi = u.min(), u.max()
+    edge = np.clip(np.minimum(u - lo, hi - u) / (hi - lo) * 5, 0, 1)
+    v[:, :3] += norm(v[:, 3:6]) * (0.001 + 0.006 * edge)[:, None]
+    v[:, 6:8] = np.stack([(u - lo) / (hi - lo), np.full(len(v), .5)], 1)
+    return p
+
+
+def join(*parts):
+    n, v, tri = 0, [], []
+    for p in parts:
+        v.append(p['v']); tri.append(p['tri'] + n); n += len(p['v'])
+    return dict(v=np.concatenate(v), tri=np.concatenate(tri))
+
+
+def curtain_hair(body, joints):
+    """Tóc rẽ ngôi giữa, mái dạt hai bên: một vỏ ôm theo hộp sọ, chân tóc cao ở giữa trán và thấp dần về hai thái dương."""
+    is_head = weights[:, NAMES.index('head')] > .5
+    centre = joints['head'] + [0, .055, .0]
+    skull = body[is_head] - centre
+    far = np.linalg.norm(skull, axis=1)
+    skull_dir = skull / far[:, None]
+    wave = lambda a, seed: sum(np.sin(a * f + seed * f) / k for k, f in ((1, 9), (1.4, 17), (2, 31), (3, 53))) / 2.6
+    # Góc quanh đầu tính từ giữa trán ra sau gáy -> góc ngẩng thấp nhất mà tóc phủ tới.
+    line = lambda a: np.interp(np.degrees(a), [0, 4, 12, 24, 36, 48, 62, 78, 95, 115, 140, 180], [39, 37, 29, 13, -2, -9, 2, 6, -4, -34, -46, -48])
+    rows, cols = 26, 96  # mỗi bên
+    pos, uv, tri = [], [], []
+    for side in (-1, 1):
+        start = len(pos)
+        for c in range(cols + 1):
+            a = np.pi * (c / cols) ** 1.25
+            low = np.radians(line(a) + 5 * wave(a, side * 2.0 + 5) * np.clip(a * 4, 0, 1))
+            for r in range(rows + 1):
+                t = r / rows
+                e = np.pi / 2 + (low - np.pi / 2) * t
+                # Đỉnh đầu dời ra trước chân tóc thành đường ngôi thay vì một điểm xoáy.
+                d = norm(np.array([side * np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)]))
+                near = np.argsort(-(skull_dir @ d))[:10]
+                base = min(np.median(far[near]), .128)
+                part_line = np.exp(-(d[0] / .13) ** 2) * (d[2] > -.55)
+                lift = (.026 + .007 * np.sin(np.pi * min(1, t * 1.2))) * (1 - .62 * part_line) * (1 - .45 * t ** 3) - .010 * (a > 1.9) * t
+                lift += .0032 * wave(a, side + 3) * np.clip(t * 2, 0, 1)
+                pos.append(centre + d * (base + lift) + [side * .004 * (t > .7) * (a < 1.2), 0, 0])
+                uv.append((a / np.pi * 3 + (side > 0) * .5, t))
+        for c in range(cols):
+            for r in range(rows):
+                q = start + c * (rows + 1) + r
+                w = q + rows + 1
+                face = [(q, q + 1, w), (w, q + 1, w + 1)]
+                tri += face if side > 0 else [(x, z, y) for x, y, z in face]
+    pos, tri = np.array(pos), np.array(tri)
+    for _ in range(2):  # vuốt mượt theo chiều dọc sợi tóc
+        grid = pos.reshape(2, cols + 1, rows + 1, 3)
+        grid[:, :, 1:-1] = (grid[:, :, :-2] + grid[:, :, 1:-1] * 2 + grid[:, :, 2:]) / 4
+        pos = grid.reshape(-1, 3)
+    skin = np.zeros((len(pos), weights.shape[1]))
+    skin[:, NAMES.index('head')] = 1
+    n = normals_of(pos, tri)
+    if ((pos - centre) * n).sum() < 0:
+        n, tri = -n, tri[:, [0, 2, 1]]
+    return dict(v=np.concatenate([pos, n, np.array(uv), skin], 1), tri=tri)
+
+
+def paint_hair(name):
+    """Ảnh sợi tóc đen chạy dọc từ đường ngôi tới ngọn."""
+    rng = np.random.default_rng(4)
+    x = rng.normal(size=512)
+    fine = sum(np.interp(np.arange(512), np.arange(0, 513, k), np.append(v := rng.normal(size=512 // k), v[0])) * w for k, w in ((2, .5), (8, .6), (32, .5)))
+    y = np.linspace(0, 1, 256)[:, None]
+    shine = np.exp(-((y - .42) / .13) ** 2) * .9 + .25
+    grey = np.clip(26 + (fine[None] * 9 + 8) * shine + x[None] * 2, 8, 90)
+    save(Image.fromarray(np.stack([grey * 1.06, grey * .98, grey], 2).astype('u1')), name, 256, 85)
+
+
+def necktie(cloth, joints):
+    """Cà vạt: dải vải ôm sát mặt trước áo, phía trên là nút thắt."""
+    v = cloth['v']
+    chest = v[(np.abs(v[:, 0]) < .035) & (v[:, 2] > joints['chest'][2])]
+    high, low = joints['neck'][1] - .035, joints['hips'][1] + .09
+    rows = []  # (y, nửa bề ngang, độ dày)
+    for t, half, thick in [(0, .021, .012), (.02, .023, .017), (.085, .015, .014), (.09, .016, .007), (.3, .024, .006), (.6, .031, .006), (.93, .036, .006), (1, .003, .005)]:
+        rows.append((high + (low - high) * t, half, thick))
+    pos = []
+    for y, half, thick in rows:
+        near = chest[np.argsort(np.abs(chest[:, 1] - y))[:14]]
+        z = near[:, 2].max() + .009
+        pos += [(-half, y, z), (0, y, z + thick), (half, y, z)]
+    pos = np.array(pos)
+    tri = [q for r in range(len(rows) - 1) for c in range(2) for a in [r * 3 + c] for q in ((a, a + 3, a + 1), (a + 1, a + 3, a + 4))]
+    owner = [np.argmin(np.linalg.norm(chest[:, :3] - p, axis=1)) for p in pos]
+    out = chest[owner].copy()
+    out[:, :3], out[:, 3:6], out[:, 6:8] = pos, normals_of(pos, np.array(tri)), 0
+    if out[:, 5].sum() < 0:
+        out[:, 3:6] *= -1
+        tri = [(a, c, b) for a, b, c in tri]
+    return dict(v=out, tri=np.array(tri))
+
+
+def person(name, targets, suit, shoes, hair, brow, hem, sleeve=None, tie=False, curtain=False):
+    body = shape(targets)
+    joints, grips = hands(body)
+    knee, hip = joints['calfL'][1], joints['thighL'][1]
+    hem_y = knee + (hip - knee) * hem
+    wear, foot, hairs = fit(f'clothes/{suit}', body), fit(f'clothes/{shoes}', body), hair and fit(f'hair/{hair}', body)
+    hidden = np.zeros(N, bool)
+    hidden[wear['hide']] = True
+    hidden[(body[:, 1] < hem_y + 0.05) & (weights[:, [NAMES.index(f'{b}{S}') for b in ('thigh', 'calf', 'foot') for S in 'LR']].sum(1) > .9)] = False
+    hidden[foot['hide']] = True
+    if sleeve:  # tay áo cắt ở phần này của cánh tay trên, nên phải hiện lại da phía dưới
+        cuff = abs(joints['upperarmL'][0]) + (abs(joints['lowerarmL'][0]) - abs(joints['upperarmL'][0])) * sleeve
+        hidden[np.abs(body[:, 0]) > cuff - .04] = False
+    # Quần rộng dần về phía gấu, như quần thể thao.
+    P = wear['pos']
+    for S in 'LR':
+        a, b = joints[f'thigh{S}'], joints[f'calf{S}']
+        side = (P[:, 0] > 0) == (a[0] > 0)
+        axis = a + (b - a) * np.clip((P[:, 1] - a[1]) / (b[1] - a[1]), 0, 1)[:, None]
+        away = (P - axis) * [1, 0, 1]
+        k = np.clip((hip - 0.03 - P[:, 1]) / (hip - hem_y), 0, 1) * side
+        P += norm(away) * (k * 0.022)[:, None]
+    cloth = cut(part(P, wear['skin'], wear['faces'], wear['uvs'], wear['uv']), 1, hem_y, False)
+    if sleeve:
+        cloth = cut(cut(cloth, 0, cuff, True), 0, -cuff, False)
+    extra = {'tie': necktie(cloth, joints)} if tie else {}
+    eyes, brows = fit('eyes/low-poly', body), fit(f'eyebrows/{brow}', body)
+    simple = lambda f: part(f['pos'], f['skin'], f['faces'], f['uvs'], f['uv'])
+    hair_part = curtain_hair(body, joints) if curtain else simple(hairs)
+    write_glb(OUT / f'{name}.glb', {
+        'skin': body_part(body, ~hidden[base['fvert'].astype(int)].all(1)), 'cloth': cloth, 'shoes': simple(foot), 'hair': hair_part,
+        'eyes': simple(eyes), 'brows': simple(brows), 'band': join(wristband(body, joints, 'L'), wristband(body, joints, 'R')), **extra,
+    }, joints, grips)
+    return cloth, joints
+
+
+def arms(name, targets):
+    body = shape(targets)
+    joints, grips = hands(body)
+    arm = weights[:, [NAMES.index(f'{b}{S}') for b in ('upperarm', 'lowerarm', 'hand') for S in 'LR']].sum(1) > 0.5
+    keep = ['upperarmL', 'lowerarmL', 'handL', 'upperarmR', 'lowerarmR', 'handR']
+    write_glb(OUT / f'{name}.glb', {
+        'skin': body_part(body, arm[base['fvert'].astype(int)].all(1)), 'band': join(wristband(body, joints, 'L'), wristband(body, joints, 'R')),
+    }, {k: joints[k] for k in keep}, grips)
+
+
+# --- Ảnh bề mặt ---
+def save(image, name, size, quality=82):
+    image.resize((size, size), Image.LANCZOS).save(OUT / f'{name}.webp', quality=quality, method=6)
+
+
+def paint_suit(name, suit, cloth, joints, main, accent, shorts, plain=False):
+    """Tô áo thi đấu: giữ nếp vải của ảnh gốc, thay màu, thêm vân sét theo vị trí trên người."""
+    size = 1024
+    fold = np.asarray(Image.open(DATA / f'clothes/{suit}/{suit}_diffuse.png').convert('L').resize((size, size), Image.LANCZOS), float) / 255
+    v, where = cloth['v'], np.full((size, size, 3), np.nan)
+    for t in cloth['tri']:
+        uv, p = v[t, 6:8] * size, v[t, :3]
+        lo, hi = np.floor(uv.min(0)).astype(int) - 1, np.ceil(uv.max(0)).astype(int) + 2
+        lo, hi = np.maximum(lo, 0), np.minimum(hi, size)
+        x, y = np.meshgrid(np.arange(lo[0], hi[0]) + .5, np.arange(lo[1], hi[1]) + .5)
+        (ax, ay), (bx, by), (cx, cy) = uv
+        D = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if abs(D) < 1e-9:
+            continue
+        l0 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / D
+        l1 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / D
+        l2 = 1 - l0 - l1
+        ok = (np.minimum(np.minimum(l0, l1), l2) > -0.12)
+        block = where[lo[1]:hi[1], lo[0]:hi[0]]
+        new = l0[..., None] * p[0] + l1[..., None] * p[1] + l2[..., None] * p[2]
+        block[ok] = new[ok]
+    x, y, z = np.moveaxis(np.nan_to_num(where), 2, 0)
+    waist = joints['hips'][1] + (0.085 if plain else 0.03)  # quần âu có thắt lưng, nên tô tối từ thắt lưng xuống
+    is_short = y < waist
+    # Nếp vải: bỏ phần sáng tối chung, chỉ giữ chi tiết.
+    img = Image.fromarray((fold * 255).astype('u1'))
+    soft = np.asarray(img.filter(ImageFilter.GaussianBlur(60)), float) / 255
+    detail = np.clip(np.asarray(img.filter(ImageFilter.GaussianBlur(1.5)), float) / 255 / np.maximum(soft, .08), .45, 1.3)
+    detail = np.where(is_short, 1 + (detail - 1) * .45, detail)
+    zig = lambda t, f, s: np.abs(((t * f + s) % 1) - .5) * 2
+    angle = np.arctan2(x, z + .02)
+    bolt = np.zeros_like(x)
+    for k, (offset, lean) in enumerate([(-.55, 1.7), (.25, -1.4), (1.0, 1.5), (2.2, -1.6), (-1.9, 1.3)]):
+        centre = offset + (y - waist - .25) * lean + (zig(y, 7 + k, k * .37) - .5) * .42 + (zig(y, 23 + k * 3, k * .21) - .5) * .16
+        d = np.abs(angle - centre)
+        bolt = np.maximum(bolt, np.clip(1.25 - d / (.045 + .05 * zig(y, 5, k * .3)), 0, 1) + .45 * np.exp(-(d / .22) ** 2))
+    if plain:
+        bolt[:] = 0
+        detail = 1 + (detail - 1) * .55
+    top = np.asarray(main, float)[None, None] * (1 if plain else .75 + .5 * np.clip((y - waist) / .55, 0, 1)[..., None])
+    mix = np.clip(bolt, 0, 1)[..., None]
+    shirt = top * (1 - mix) + np.asarray(accent, float) * mix
+    side = np.exp(-((np.abs(angle) - np.pi / 2) / .13) ** 2)[..., None]
+    side = side * (not plain)
+    pants = np.asarray(shorts, float) * (1 - side) + np.asarray(accent, float) * side * .8
+    colour = np.where(is_short[..., None], pants, shirt) * detail[..., None]
+    save(Image.fromarray(np.clip(colour, 0, 255).astype('u1')), name, 512, 86)
+
+
+male, female = 'macrodetails/universal-male-young', 'macrodetails/universal-female-young'
+MEN = {
+    'buata': dict(targets={'macrodetails/african-male-young': 1, f'{male}-maxmuscle-averageweight': 1}, hair='afro01', shoes='shoes05', brow='eyebrow006'),
+    'samset': dict(targets={'macrodetails/caucasian-male-young': 1, f'{male}-maxmuscle-averageweight': .7, f'{male}-averagemuscle-averageweight': .3}, hair='short04', shoes='shoes06', brow='eyebrow009'),
+}
+KIT = {
+    'conloc': ((96, 32, 150), (255, 130, 225), (30, 16, 52)),
+    'buata': ((176, 52, 16), (255, 196, 70), (34, 20, 18)),
+    'samset': ((20, 20, 30), (255, 226, 70), (14, 14, 20)),
+}
+for name, m in MEN.items():
+    cloth, joints = person(name, m['targets'], 'male_casualsuit06', m['shoes'], m['hair'], m['brow'], .22)
+    paint_suit(f'{name}-ao', 'male_casualsuit06', cloth, joints, *KIT[name])
+# Học sinh: sơ mi trắng ngắn tay, cà vạt đen, quần âu.
+cloth, joints = person('tanbinh', {'macrodetails/asian-male-young': 1, f'{male}-averagemuscle-averageweight': 1},
+                       'male_casualsuit01', 'shoes05', None, 'eyebrow001', -.95, sleeve=.8, tie=True, curtain=True)
+paint_suit('tanbinh-ao', 'male_casualsuit01', cloth, joints, (236, 237, 246), (0, 0, 0), (30, 33, 48), plain=True)
+paint_hair('toc-hoc-sinh')
+cloth, joints = person('conloc', {'macrodetails/caucasian-female-young': .5, 'macrodetails/asian-female-young': .5, f'{female}-averagemuscle-averageweight': 1},
+                       'female_casualsuit02', 'shoes05', 'ponytail01', 'eyebrow010', .62)
+paint_suit('conloc-ao', 'female_casualsuit02', cloth, joints, *KIT['conloc'])
+arms('tay', MEN['samset']['targets'])
+
+tex = DATA / 'skins/textures'
+for out, src in {'da-nam': 'young_lightskinned_male_diffuse3', 'da-nam-sang': 'young_lightskinned_male_diffuse2', 'da-nam-toi': 'young_darkskinned_male_diffuse', 'da-nu': 'young_lightskinned_female_diffuse'}.items():
+    save(Image.open(tex / f'{src}.png').convert('RGB'), out, 1024, 80)
+for h in ('short04', 'afro01', 'ponytail01'):
+    save(Image.open(next((DATA / f'hair/{h}').glob('*_diffuse.png'))).convert('RGBA'), f'toc-{h}', 512, 80)
+for b in ('eyebrow001', 'eyebrow006', 'eyebrow009', 'eyebrow010'):
+    save(Image.open(next((DATA / f'eyebrows/{b}').glob('*.png'))).convert('RGBA'), f'may-{b[-3:]}', 256, 75)
+for s in ('shoes05', 'shoes06'):
+    save(Image.open(DATA / f'clothes/{s}/{s}_diffuse.png').convert('RGB'), f'giay-{s[-2:]}', 512, 78)
+save(Image.open(DATA / 'eyes/materials/brown_eye.png').convert('RGB'), 'mat', 256, 85)

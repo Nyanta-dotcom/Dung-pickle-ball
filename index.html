@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pickleball 3D</title>
+    <meta name="claude:search" content="Bản thử game pickleball 3D góc nhìn thứ nhất, đấu đơn với máy trên nửa sân ở sân trường VNUK: dink, vô-lê, đập, luật kitchen. 3D pickleball, skinny singles." />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0716; }
+      canvas { display: block; touch-action: none; cursor: none; }
+      body { --red: #ff2b3c; --cyan: #35d6ff; --ink: #0b0a14; color: #fff; font: 600 16px/1.35 "Bahnschrift", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+      [hidden] { display: none !important; }
+      #hud { position: fixed; top: 12px; left: 50%; translate: -50% 0; width: min(680px, 100vw - 150px); pointer-events: none; text-align: center; }
+      #bar { display: flex; justify-content: center; width: fit-content; margin: 0 auto; padding: 0 22px; background: #0b0a14d9; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 14px 100%); }
+      #scores { display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 15px; font-style: italic; }
+      #scores b { font-size: 34px; line-height: 1.2; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 1.1em; }
+      #scores #foe { color: var(--accent); }
+      #info { margin-top: 5px; font-size: 13px; font-weight: 400; text-shadow: 0 1px 4px #000; }
+      #gear { position: fixed; top: 12px; right: 12px; }
+      #net { position: fixed; right: 14px; bottom: 18px; min-width: 128px; min-height: 56px; font-size: 18px; touch-action: none; }
+      .lil-gui.autoPlace { top: 66px !important; } /* bảng chỉnh số không che nút Cài đặt */
+      #hint { position: fixed; inset: 84px 16px auto; text-align: center; pointer-events: none; font-size: clamp(16px, 2.2vw, 23px); font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 14px #000; }
+      #slow { position: fixed; inset: auto 10px 10px; margin: 0 auto; max-width: 620px; padding: 10px 14px; background: #7a1030; font-weight: 400; pointer-events: none; }
+      #panel, dialog {
+        position: fixed; inset: 0; margin: auto; width: min(740px, 100% - 24px); height: fit-content; max-height: calc(100% - 24px); overflow: auto;
+        box-sizing: border-box; padding: 26px 28px 28px; background: #0b0a14ee; border: 0; border-top: 4px solid var(--red); color: #fff;
+      }
+      #panel { text-align: center; }
+      dialog { width: min(600px, 100% - 24px); }
+      dialog::backdrop { background: #0006; }
+      h1, h2, h3 { margin: 0 0 10px; line-height: 1.05; font-weight: 800; font-style: italic; text-wrap: balance; }
+      h1 { font-size: clamp(38px, 8vw, 68px); }
+      h2 { font-size: clamp(26px, 5vw, 38px); }
+      h3 { margin: 18px 0 6px; font-size: 18px; color: var(--cyan); }
+      #panel p { margin: 0 auto 12px; max-width: 34em; font-size: 18px; text-wrap: pretty; }
+      #panel .soft { font-size: 16px; font-weight: 400; }
+      .row { display: grid; grid-template-columns: 190px 1fr 48px; gap: 12px; align-items: center; min-height: 40px; font-weight: 400; }
+      .row .group { grid-column: 2 / 4; }
+      .row input[type=range] { width: 100%; accent-color: var(--red); }
+      .row input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--red); }
+      .row output { text-align: right; font-variant-numeric: tabular-nums; }
+      .group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+      button { cursor: pointer; min-height: 44px; padding: 4px 14px; color: #fff; font: inherit; line-height: 1.15; background: #1a1828e6; border: 1px solid #4b4766; border-radius: 3px; }
+      button:hover { background: #2b2842; }
+      button:focus-visible, input:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+      .small { font-size: 14px; padding: 4px 8px; }
+      [aria-pressed=true], [aria-pressed=true]:hover { background: var(--cyan); color: var(--ink); border-color: var(--cyan); }
+      .main { margin-top: 12px; padding: 12px 38px; font-size: 21px; font-weight: 800; background: var(--red); color: #fff; border-color: var(--red); background: #d81628; }
+      .main:hover { background: #f0263a; }
+      #pop { position: fixed; inset: 27% 0 auto; text-align: center; pointer-events: none; opacity: 0; font-size: clamp(32px, 6vw, 58px); font-weight: 800; font-style: italic; color: #ffd23f; text-shadow: 0 2px 0 #000, 0 0 22px #000; }
+      #pop.go { animation: pop .8s ease-out; }
+      @keyframes pop { 0% { opacity: 0; transform: scale(.5); } 18% { opacity: 1; transform: scale(1.12); } 60% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: translateY(-26px); } }
+      @media (prefers-reduced-motion: reduce) { #pop.go { animation-name: fade; } @keyframes fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } } }
+      @media (max-width: 760px) {
+        #hud { top: 62px; width: calc(100vw - 16px); }
+        #hint { inset: 142px 16px auto; }
+            #scores { gap: 6px; padding: 0 4px; font-size: 13px; }
+        #scores b { font-size: 26px; }
+            #panel, dialog { padding: 18px 16px; }
+        .row { grid-template-columns: 118px 1fr 44px; font-size: 15px; }
+        .group { grid-template-columns: repeat(2, 1fr); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud" hidden>
+      <div id="bar">
+        <div id="scores"><span>Bạn</span><b id="mine"></b>/<b id="theirs"></b><span id="foe"></span></div>
+      </div>
+      <div id="info"></div>
+    </div>
+    <button id="net" hidden>Lên lưới</button>
+    <button id="gear">Cài đặt</button>
+    <div id="pop"></div>
+    <div id="panel" hidden></div>
+    <dialog id="settings"></dialog>
+    <div id="hint">Đang tải… Nếu chờ mãi không thấy gì, hãy mở tệp choi-pickleball.html</div>
+    <p id="slow" hidden>Trình duyệt đang không dùng card đồ họa nên game sẽ lag. Mở Cài đặt của Chrome hoặc Edge, mục Hệ thống, bật “tăng tốc đồ họa”, rồi khởi động lại trình duyệt.</p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
