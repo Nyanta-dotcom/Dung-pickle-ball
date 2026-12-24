@@ -1,7 +1,7 @@
 # Pickleball 3D
 Game web đánh đơn, 1 người đấu với máy, chơi trên máy tính. Yêu cầu đầy đủ: `PROMPT-pickleball.md`.
 
-Chạy: `npm install`, `npm run dev`. Kiểm tra: `npm test`, `npm run build`. Thêm `?debug` vào URL để chỉnh số. `choi-game.html` là bản một tệp, bấm đúp là chơi.
+Chạy: `npm install`, `npm run dev`. Kiểm tra: `npm test`, `npm run build`. Đẩy lên `main` thì `.github/workflows/pages.yml` tự kiểm tra, dựng và đưa game lên GitHub Pages. Thêm `?debug` vào URL để chỉnh số. `choi-game.html` là bản một tệp, bấm đúp là chơi.
 
 ## Mục tiêu
 Thắng được bằng cả hai cách: kiên nhẫn dink sát lưới, hoặc đánh mạnh đúng lúc. Nếu đánh mạnh luôn là tốt nhất thì chưa đạt.
