@@ -40,6 +40,9 @@ export const gapTo = (p: Player, ball: Vec) => Math.hypot(ball.x - p.pos.x, ball
 export const canHit = (w: World, side: Side) =>
   w.live && w.lastHit !== side && w.bounces < 2 && w.ball.pos.z * sign(side) > 0 && w.ball.pos.y > HIT_Y.min && w.ball.pos.y < HIT_Y.max && gapTo(w.players[side], w.ball.pos) < C.reach;
 
+/** Bóng đã ngang tầm vợt, phía trước ngực một chút: lúc đẹp nhất để đánh. */
+export const atHand = (p: Player, side: Side, ball: Vec) => (p.pos.z - ball.z) * sign(side) < 0.4;
+
 function move(p: Player, side: Side, want: Point) {
   const size = Math.max(1, Math.hypot(want.x, want.z));
   const top = C.run * p.speed;
@@ -52,7 +55,7 @@ function move(p: Player, side: Side, want: Point) {
   p.pos.x += p.vel.x * STEP;
   p.pos.z += p.vel.z * STEP;
   const s = sign(side);
-  const stop = { x: clamp(p.pos.x, -5.2, 5.2), z: s * clamp(p.pos.z * s, FOOT_R + 0.15, 10) };
+  const stop = { x: clamp(p.pos.x, -4.7, 4.7), z: s * clamp(p.pos.z * s, FOOT_R + 0.15, 10) };
   if (stop.x !== p.pos.x) p.vel.x = 0;
   if (stop.z !== p.pos.z) p.vel.z = 0;
   Object.assign(p.pos, stop);
@@ -113,13 +116,13 @@ export function launched(w: World, side: Side) {
   w.bounces = 0;
 }
 
-/** Chạy, rồi vung nếu đang sẵn sàng. Vợt chờ bóng tới gần nhất mới vung, không với ngay khi bóng vừa vào tầm. */
+/** Chạy, rồi vung nếu đang sẵn sàng. Vợt chờ bóng tới ngang tầm tay mới vung, không với ngay khi bóng vừa vào tầm. */
 export function stepPlayer(w: World, side: Side, i: Intent, events: GameEvent[]) {
   const p = w.players[side];
   move(p, side, i.move);
   arm(p, i);
   const gap = gapTo(p, w.ball.pos);
-  const leaving = gap >= p.gap || (p.shot !== null && p.shot.age > ARMED - STEP * 2);
+  const leaving = gap >= p.gap || atHand(p, side, w.ball.pos) || (p.shot !== null && p.shot.age > ARMED - STEP * 2);
   p.gap = gap;
   if (!p.shot || !canHit(w, side) || !leaving) return;
   strike(w, side, i.aim, events);

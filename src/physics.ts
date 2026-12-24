@@ -126,5 +126,3 @@ export function predictPath(ball: Ball): Sample[] {
   }
   return path;
 }
-/** Chỗ bóng sẽ chạm sân lần đầu. */
-export const predictLanding = (ball: Ball): Point | null => predictPath(ball).find((s) => s.bounces === 1)?.pos ?? null;

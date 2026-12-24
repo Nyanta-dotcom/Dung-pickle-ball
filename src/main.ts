@@ -6,7 +6,7 @@ import { debugPanel, showHint, showPower } from './ui.ts';
 
 const canvas = document.createElement('canvas');
 document.body.prepend(canvas);
-const view = createScene(canvas);
+const view = await createScene(canvas);
 const input = createInput(canvas);
 const game = newGame(Date.now() | 0);
 if (new URLSearchParams(location.search).has('debug')) debugPanel();
@@ -14,7 +14,6 @@ if (new URLSearchParams(location.search).has('debug')) debugPanel();
 let paused = true;
 let last = performance.now();
 let left = 0; // thời gian chưa mô phỏng
-let slow = 0;
 
 canvas.addEventListener('mousedown', () => {
   if (!paused) return;
@@ -41,14 +40,8 @@ function frame(now: number) {
       input.advance(now - left * 1000);
       view.note(game, tick(game, input.intent));
     }
-    // Dưới 40 hình/giây kéo dài 1,5 giây thì giảm độ nét.
-    slow = real > 1 / 40 ? slow + real : Math.max(0, slow - real * 2);
-    if (slow > 1.5) {
-      view.lighter();
-      slow = 0;
-    }
   }
-  view.draw(game, input.intent, paused ? 0 : dt);
+  view.draw(game, input.intent, paused ? 0 : dt, real);
   showHint(game, paused);
   const me = game.world.players[0];
   showPower(me.held, view.shoulder(me));

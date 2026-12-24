@@ -1,0 +1,365 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import skinMale from './assets/da-nam.webp?inline';
+import shoesWhite from './assets/giay-05.webp?inline';
+import eyes from './assets/mat.webp?inline';
+import browMap from './assets/may-001.webp?inline';
+import rivalFile from './assets/tanbinh.glb?inline';
+import rivalShirt from './assets/tanbinh-ao.webp?inline';
+import hairCurtain from './assets/toc-hoc-sinh.webp?inline';
+import { clamp } from './physics.ts';
+import { createStroke, type View } from './stroke.ts';
+
+const STEP_TIME = 0.17; // giây cho một bước chân
+const FACE = { w: 0.2, h: 0.27, r: 0.062, handle: 0.135 }; // vợt pickleball: mặt chữ nhật bo góc, cán ngắn, dài cả thảy 40 cm
+const GRIP = 0.035; // tay nắm dưới cổ vợt chừng này
+
+const WRIST = 0.8; // cổ tay gập tối đa, radian
+const IDENTITY = new THREE.Quaternion();
+
+const loader = new GLTFLoader();
+const images = new THREE.TextureLoader();
+/** Đọc thẳng từ data URI, không dùng fetch, để chạy được cả khi mở tệp bằng cách bấm đúp. */
+const parse = (uri: string) =>
+  loader.parseAsync(Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer, '');
+const texture = async (uri: string) => {
+  const map = await images.loadAsync(uri);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.flipY = false;
+  map.anisotropy = 4;
+  return map;
+};
+
+/** Gốc tọa độ ở giữa mặt vợt, cán hướng xuống -y, lòng bàn tay ở phía -z. */
+function createPaddle(edge: number) {
+  const group = new THREE.Group();
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, y = 0, z = 0) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(0, y, z);
+    mesh.castShadow = true;
+    group.add(mesh);
+  };
+  /** Mặt vợt, thóp dần về cổ. grow: rộng thêm bao nhiêu. */
+  const outline = (grow: number) => {
+    const [w, h, r] = [FACE.w / 2 + grow, FACE.h / 2 + grow, FACE.r];
+    const neck = 0.02 + grow;
+    const s = new THREE.Shape();
+    s.moveTo(-neck, -h);
+    s.lineTo(neck, -h);
+    s.bezierCurveTo(neck + 0.012, -h + 0.03, w, -h + 0.04, w, -h + 0.105);
+    s.lineTo(w, h - r);
+    s.quadraticCurveTo(w, h, w - r, h);
+    s.lineTo(r - w, h);
+    s.quadraticCurveTo(-w, h, -w, h - r);
+    s.lineTo(-w, -h + 0.105);
+    s.bezierCurveTo(-w, -h + 0.04, -neck - 0.012, -h + 0.03, -neck, -h);
+    return s;
+  };
+  const slab = (grow: number, depth: number) => new THREE.ExtrudeGeometry(outline(grow), { depth, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -depth / 2);
+  const wrap = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.9 });
+  const rim = new THREE.MeshBasicMaterial({ color: edge });
+  add(slab(0, 0.013), rim);
+  add(slab(-0.006, 0.0155), new THREE.MeshStandardMaterial({ color: 0x2b2d33, roughness: 0.75 }));
+  const top = -FACE.h / 2;
+  add(new THREE.CylinderGeometry(0.0165, 0.0165, FACE.handle, 14).scale(1, 1, 0.86), wrap, top - FACE.handle / 2 + 0.008);
+  add(new THREE.CylinderGeometry(0.0195, 0.0195, 0.014, 14), wrap, top - 0.004);
+  add(new THREE.CylinderGeometry(0.0195, 0.0205, 0.012, 14), wrap, top - FACE.handle + 0.006);
+  return { group, rim, offset: FACE.h / 2 + GRIP };
+}
+
+const basis = new THREE.Matrix4();
+const [bx, by, bz] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+/** Hướng quay có trục x theo dir và mặt phẳng xy chứa pole. */
+function frame(dir: THREE.Vector3, pole: THREE.Vector3, out: THREE.Quaternion) {
+  bx.copy(dir).normalize();
+  bz.crossVectors(bx, pole).normalize();
+  by.crossVectors(bz, bx);
+  return out.setFromRotationMatrix(basis.makeBasis(bx, by, bz));
+}
+
+type Limb = { a: THREE.Object3D; b: THREE.Object3D; end: THREE.Object3D; restB: THREE.Vector3; restEnd: THREE.Vector3; invA: THREE.Quaternion; invB: THREE.Quaternion };
+
+/** Bộ công cụ điều khiển xương. Mọi xương ở tư thế gốc đều có trục trùng trục của thân người, nên hướng quay tính thẳng theo thân. */
+function createRig(body: THREE.Object3D) {
+  const bone = (name: string) => body.getObjectByName(name)!;
+  const [root, to, elbow, side, tmp] = Array.from({ length: 5 }, () => new THREE.Vector3());
+  const [q, parent, twist] = Array.from({ length: 3 }, () => new THREE.Quaternion());
+
+  /** Đặt hướng quay của xương theo tọa độ thế giới. */
+  function turn(joint: THREE.Object3D, world: THREE.Quaternion) {
+    joint.parent!.getWorldQuaternion(parent).invert();
+    joint.quaternion.multiplyQuaternions(parent, world);
+    joint.updateWorldMatrix(false, true);
+  }
+
+  function limb(a: string, b: string, end: string, restPole: THREE.Vector3): Limb {
+    const l = { a: bone(a), b: bone(b), end: bone(end) };
+    const inverse = (v: THREE.Vector3) => frame(v, restPole, new THREE.Quaternion()).invert();
+    return { ...l, restB: l.b.position.clone(), restEnd: l.end.position.clone(), invA: inverse(l.b.position), invB: inverse(l.end.position) };
+  }
+
+  /**
+   * Đưa đầu chi tới target, khuỷu cong về phía pole. Quá tầm thì đốt trên (phần khuất) dài ra tối đa maxStretch lần.
+   * hand: hướng quay của bàn tay, để cẳng tay xoay theo một nửa như người thật.
+   */
+  function reach(l: Limb, target: THREE.Vector3, pole: THREE.Vector3, maxStretch: number, hand?: THREE.Quaternion) {
+    const scale = body.scale.x;
+    l.a.getWorldPosition(root);
+    to.copy(target).sub(root);
+    const distance = to.length();
+    const l2 = l.restEnd.length() * scale;
+    const stretch = clamp((distance / 0.995 - l2) / (l.restB.length() * scale), 1, maxStretch);
+    l.b.position.copy(l.restB).multiplyScalar(stretch);
+    const l1 = l.restB.length() * scale * stretch;
+    const d = clamp(distance, Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.0005);
+    to.normalize();
+    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    side.copy(pole).addScaledVector(to, -pole.dot(to)).normalize();
+    elbow.copy(to).multiplyScalar(along).addScaledVector(side, Math.sqrt(Math.max(0, l1 * l1 - along * along)));
+    turn(l.a, frame(elbow, side, q).multiply(l.invA));
+    tmp.copy(to).multiplyScalar(d).sub(elbow);
+    frame(tmp, side, q).multiply(l.invB);
+    if (hand) {
+      twist.copy(q).invert().multiply(hand);
+      tmp.copy(l.restEnd).normalize();
+      const along2 = tmp.x * twist.x + tmp.y * twist.y + tmp.z * twist.z;
+      let angle = 2 * Math.atan2(along2, twist.w);
+      if (angle > Math.PI) angle -= 2 * Math.PI;
+      if (angle < -Math.PI) angle += 2 * Math.PI;
+      q.multiply(twist.setFromAxisAngle(tmp, angle * 0.6));
+    }
+    turn(l.b, q);
+    if (hand) turn(l.end, hand);
+  }
+
+  // Tay phải cầm vợt, tay trái theo hướng ngón tay.
+  const arms = {
+    right: limb('upperarmR', 'lowerarmR', 'handR', new THREE.Vector3(-0.3, -0.4, -1)),
+    left: limb('upperarmL', 'lowerarmL', 'handL', new THREE.Vector3(0.3, -0.4, -1)),
+  };
+  const grips = { right: bone('grip'), left: bone('palm') };
+  const undoInverse = { right: grips.right.quaternion, left: grips.left.quaternion };
+  const undo = { right: grips.right.quaternion.clone().invert(), left: grips.left.quaternion.clone().invert() };
+  const [handQ, bend, spin] = Array.from({ length: 3 }, () => new THREE.Quaternion());
+  const [wrist, axis] = [new THREE.Vector3(), new THREE.Vector3()];
+  /**
+   * Đưa bàn tay tới vật đang cầm; offset: từ gốc vật xuống chỗ cầm, dọc trục -y.
+   * Cổ tay chỉ gập được tới WRIST. Quá mức đó, hoặc quá tầm tay, thì vật xoay và dời theo tay.
+   */
+  function hold(which: 'right' | 'left', held: THREE.Object3D, offset: number, pole: THREE.Vector3, maxStretch: number) {
+    const arm = arms[which];
+    axis.copy(arm.restEnd).normalize();
+    for (let i = 0; ; i++) {
+      handQ.multiplyQuaternions(held.quaternion, undo[which]);
+      wrist.set(0, -offset, 0).applyQuaternion(held.quaternion).add(held.position);
+      tmp.copy(grips[which].position).multiplyScalar(body.scale.x).applyQuaternion(handQ);
+      wrist.sub(tmp);
+      reach(arm, wrist, pole, maxStretch, handQ);
+      if (i === 4) break;
+      // Tách phần xoay quanh cẳng tay (tự do) và phần gập cổ tay (có giới hạn).
+      arm.b.getWorldQuaternion(parent);
+      bend.copy(parent).invert().multiply(handQ);
+      const along = axis.x * bend.x + axis.y * bend.y + axis.z * bend.z;
+      spin.set(axis.x * along, axis.y * along, axis.z * along, bend.w).normalize();
+      bend.multiply(twist.copy(spin).invert());
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(bend.w)));
+      if (angle <= WRIST + 0.01) break;
+      bend.slerp(IDENTITY, 1 - WRIST / angle);
+      held.quaternion.copy(parent).multiply(bend).multiply(spin).multiply(undoInverse[which]);
+    }
+    held.position.add(arm.end.getWorldPosition(tmp).sub(wrist));
+  }
+  return { bone, turn, limb, reach, hold };
+}
+
+const Y = new THREE.Vector3(0, 1, 0);
+
+/** Hướng bàn tay trái của người nhìn về -z: ngón tay chỉ về fingers, mu bàn tay về back. */
+const leftHand = (fingers: [number, number, number], back: [number, number, number]) => {
+  const y = new THREE.Vector3(...fingers).normalize();
+  const z = new THREE.Vector3(...back);
+  z.addScaledVector(y, -z.dot(y)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
+};
+const RELAXED = leftHand([0.3, 0.45, -1], [-0.75, 0.75, 0.1]);
+/** Tay buông thõng: cẳng tay thẳng xuống, mặt vợt chếch ra trước, mu bàn tay quay ra ngoài. */
+const HANGING = new THREE.Quaternion().setFromRotationMatrix(
+  new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -0.866, -0.5), new THREE.Vector3(0, -0.5, 0.866), new THREE.Vector3(-1, 0, 0)),
+);
+const RELAXED_FACING = RELAXED.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI));
+
+/** Người hoàn chỉnh, dùng cho cả hai bên. shirt: màu nhuộm áo. */
+export async function createPerson(shirt: string, accent: number) {
+  const height = 1.74;
+  const paddle = createPaddle(accent);
+  const root = new THREE.Group();
+  const body = (await parse(rivalFile)).scene;
+  const [skin, cloth, shoes, hair, brows, eye] = await Promise.all([skinMale, rivalShirt, shoesWhite, hairCurtain, browMap, eyes].map(texture));
+  const materials: Record<string, THREE.Material> = {
+    skin: new THREE.MeshStandardMaterial({ map: skin, roughness: 0.6 }),
+    // Áo hơi tự sáng để màu không bị chìm.
+    cloth: new THREE.MeshStandardMaterial({ map: cloth, color: shirt, roughness: 0.75, side: THREE.DoubleSide, emissive: shirt, emissiveMap: cloth, emissiveIntensity: 0.1 }),
+    shoes: new THREE.MeshStandardMaterial({ map: shoes, roughness: 0.6 }),
+    hair: new THREE.MeshStandardMaterial({ map: hair, roughness: 0.7, alphaTest: 0.4, side: THREE.DoubleSide }),
+    brows: new THREE.MeshStandardMaterial({ map: brows, transparent: true, depthWrite: false }),
+    tie: new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.55, side: THREE.DoubleSide }),
+    eyes: new THREE.MeshStandardMaterial({ map: eye, roughness: 0.15 }),
+    band: new THREE.MeshStandardMaterial({ color: new THREE.Color(accent).multiplyScalar(0.5), roughness: 0.85 }),
+  };
+  body.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.material = materials[o.name];
+    o.castShadow = o.name !== 'brows' && o.name !== 'eyes';
+    o.frustumCulled = false;
+  });
+  const size = new THREE.Box3().setFromObject(body);
+  const scale = height / size.max.y;
+  body.scale.setScalar(scale);
+
+  const rig = createRig(body);
+  const [hips, spine, chest, neck, head] = ['hips', 'spine', 'chest', 'neck', 'head'].map(rig.bone);
+  const hipHeight = hips.position.y;
+  const kneeRest = new THREE.Vector3(0, 0, 1);
+  const legs = (['R', 'L'] as const).map((s, i) => {
+    const l = rig.limb(`thigh${s}`, `calf${s}`, `foot${s}`, kneeRest);
+    l.end.getWorldPosition(new THREE.Vector3());
+    return {
+      limb: l,
+      out: i ? 1 : -1,
+      ankle: (hipHeight + l.a.position.y + l.restB.y + l.restEnd.y) * scale,
+      at: new THREE.Vector3(),
+      from: new THREE.Vector3(),
+      to: new THREE.Vector3(),
+      t: 1, // 1: chân đang đứng yên
+    };
+  });
+  const [at, foot, pole, goal, face] = Array.from({ length: 5 }, () => new THREE.Vector3());
+  const [q, free, headQ] = Array.from({ length: 3 }, () => new THREE.Quaternion());
+  const left = new THREE.Object3D(); // chỗ đặt bàn tay trái
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const turnTo = (joint: THREE.Object3D, x: number, y: number, z: number) => rig.turn(joint, q.setFromEuler(euler.set(x, y, z)));
+  const stroke = createStroke();
+  const pos = { x: 0, z: 0 };
+  const lunge = { x: 0, z: 0 };
+  let vx = 0;
+  let vz = 0;
+  let held = 0; // 0: vợt theo vật lý, 1: vợt theo tay trong lúc ăn mừng
+  let time = 0;
+  let crouch = 0.1;
+
+  function walk(dt: number, wide: number) {
+    const busy = legs.some((l) => l.t < 1);
+    let worst = null;
+    let far = 0.13;
+    for (const l of legs) {
+      l.to.set(pos.x + l.out * wide + vx * 0.16, 0, pos.z - 0.02 - l.out * 0.05 + vz * 0.16);
+      const d = l.at.distanceTo(l.to);
+      if (d > 1.2) l.at.copy(l.to);
+      else if (l.t >= 1 && d > far) {
+        far = d;
+        worst = l;
+      }
+    }
+    if (!busy && worst) {
+      worst.t = 0;
+      worst.from.copy(worst.at);
+    }
+    for (const l of legs) {
+      if (l.t >= 1) continue;
+      l.t = Math.min(1, l.t + dt / STEP_TIME);
+      l.at.lerpVectors(l.from, l.to, l.t * l.t * (3 - 2 * l.t));
+    }
+  }
+
+  root.add(body, paddle.group);
+  return {
+    root,
+    /** back: quay lưng lại camera, tức đứng ở bên z > 0. Xương tính khi root chưa xoay, xong mới xoay cả người nửa vòng quanh giữa sân. */
+    update(v: View, dt: number, back: boolean) {
+      root.rotation.y = 0;
+      root.updateMatrixWorld();
+      const { ball, over: emoting, happy } = v;
+      time += dt;
+
+      stroke.update(v, dt);
+      const { side, pull, swing, over } = stroke;
+      const deep = clamp((1.05 - stroke.height) / 0.7, 0, 1) * (1 - over); // bóng thấp thì khuỵu gối, cúi người
+
+      // Bóng ở xa tầm tay thì nhoài người theo.
+      const c = v.contact;
+      const stretch = c && v.ready ? clamp(1 - v.left / 0.25, 0, 1) : 0;
+      const far = c ? Math.hypot(c.x - v.x, c.z - v.z) : 0;
+      const k = far > 0.75 ? ((far - 0.75) / far) * stretch : 0;
+      lunge.x += ((c ? c.x - v.x : 0) * k - lunge.x) * (1 - Math.exp(-dt * (k ? 20 : 6)));
+      lunge.z += ((c ? c.z - v.z : 0) * k - lunge.z) * (1 - Math.exp(-dt * (k ? 20 : 6)));
+      pos.x = v.x + lunge.x;
+      pos.z = v.z + lunge.z;
+      const blend = 1 - Math.exp(-dt * 10);
+      vx += (v.vx - vx) * blend;
+      vz += (v.vz - vz) * blend;
+
+      held += ((emoting ? 1 : 0) - held) * (1 - Math.exp(-dt * 7));
+      if (held < 0.001) held = 0;
+
+      // Thân: khuỵu gối, đổ người tới trước, xoay hông vai theo cú vung.
+      const hop = emoting && happy ? Math.abs(Math.sin(time * 6.5)) * 0.1 : 0;
+      const bounce = emoting ? 0 : Math.sin(time * 7) * 0.008;
+      crouch += ((emoting ? (happy ? 0.03 : 0.07) : 0.15 + pull * 0.03 + deep * 0.17 - over * 0.12) - crouch) * (1 - Math.exp(-dt * 8));
+      const lean = (1 - held) * (0.4 + swing * 0.1 + deep * 0.28 - over * (0.42 + pull * 0.2)) + held * (happy ? -0.08 : 0.55);
+      const yaw = (1 - held) * side * (swing * 0.5 - pull * (side > 0 ? 0.75 : 0.4));
+      const roll = clamp(-vx * 0.07, -0.2, 0.2) * (1 - held);
+      walk(dt, emoting ? 0.15 : 0.3);
+      body.position.set(pos.x, 0, pos.z);
+      hips.position.set(0, hipHeight + (hop - crouch + bounce) / scale, (-lean * 0.2) / scale);
+      hips.updateWorldMatrix(true, true);
+      turnTo(hips, lean * 0.35, yaw * 0.35, roll * 0.5);
+      turnTo(spine, lean * 0.7, yaw * 0.7, roll * 0.8);
+      turnTo(chest, lean, yaw, roll);
+      // Mắt nhìn bóng.
+      head.getWorldPosition(face);
+      goal.copy(ball).sub(face);
+      const gazeY = emoting ? 0 : clamp(Math.atan2(goal.x, goal.z), -0.8, 0.8);
+      const gazeX = emoting ? (happy ? -0.15 : 0.75) : clamp(-Math.atan2(goal.y, Math.hypot(goal.x, goal.z)), -0.9, 0.7);
+      headQ.setFromEuler(euler.set(gazeX * 0.75, gazeY, roll * 0.3));
+      chest.getWorldQuaternion(free);
+      rig.turn(neck, free.slerp(headQ, 0.55));
+      rig.turn(head, headQ);
+
+      for (const l of legs) {
+        const lift = l.t < 1 ? Math.sin(l.t * Math.PI) : 0;
+        foot.copy(l.at);
+        foot.y = l.ankle + lift * 0.07 + hop;
+        pole.set(l.out * 0.35, 0.1, 1);
+        rig.reach(l.limb, foot, pole, 1.15);
+        turnTo(l.limb.end, lift * 0.45 + hop * 3, l.out * 0.25, 0);
+      }
+
+      // Vợt và tay phải
+      paddle.group.quaternion.copy(stroke.turn);
+      paddle.group.position.copy(stroke.at);
+      if (held > 0) {
+        const pump = Math.sin(time * 13) * 0.06;
+        if (happy) at.set(pos.x - 0.34, (height + 0.16 + pump) + hop, pos.z + 0.12);
+        else at.set(pos.x - 0.3, height * 0.4, pos.z + 0.22);
+        if (happy) free.setFromEuler(euler.set(0.1, Math.PI, 0.45));
+        else free.copy(HANGING);
+        paddle.group.position.lerp(at, held);
+        paddle.group.quaternion.slerp(free, held);
+      }
+      pole.set(-0.7 + side * 0.25, -0.9, -0.4);
+      rig.hold('right', paddle.group, paddle.offset, pole, 1.4);
+
+      // Tay trái giữ thăng bằng, giơ lên khi ăn mừng.
+      left.position.set(pos.x + 0.2 - yaw * 0.12 + deep * 0.1, height * (0.57 + over * pull * 0.35) + pull * 0.08 - deep * 0.12, pos.z + 0.4 + yaw * 0.12);
+      left.quaternion.copy(RELAXED_FACING);
+      if (held > 0) {
+        goal.set(pos.x + (happy ? 0.38 : 0.26), happy ? height * 1.08 + hop - Math.sin(time * 13) * 0.05 : height * 0.4, pos.z + (happy ? 0.1 : 0.2));
+        left.position.lerp(goal, held);
+        left.quaternion.slerp(free.setFromEuler(euler.set(happy ? 0.1 : 2.7, 0, happy ? -0.2 : 0)), held);
+      }
+      pole.set(0.8, -0.7, -0.35);
+      rig.hold('left', left, 0, pole, 1.25);
+      if (back) root.rotation.y = Math.PI;
+    },
+  };
+}
