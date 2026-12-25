@@ -2,11 +2,11 @@ import { createAudio } from './audio.ts';
 import { LEVELS, MAX_DELTA, ME, STEP } from './constants.ts';
 import { createInput } from './input.ts';
 import { createNet, type Room } from './net.ts';
-import { createGuest, createRemote, hostWishes, snapshot, type Remote } from './online.ts';
+import { createGuest, createRemote, hostWishes, isNews, snapshot, type Remote } from './online.ts';
 import type { GameEvent } from './physics.ts';
-import { newGame, startMatch, tick, toMenu } from './rules.ts';
+import { newGame, startMatch, tick, toMenu, type Game } from './rules.ts';
 import { createScene } from './scene.ts';
-import { bindButtons, debugPanel, drawRoom, drawUi, showFlaw, showPower } from './ui.ts';
+import { bindButtons, debugPanel, drawRoom, drawUi, showFlaw, showPing, showPower } from './ui.ts';
 
 const canvas = document.createElement('canvas');
 document.body.prepend(canvas);
@@ -35,7 +35,6 @@ let guest: ReturnType<typeof createGuest> | null = null; // khách: đang trong 
 let hostPaused = false;
 let sendIn = 0;
 let quiet = 0;
-const missed: GameEvent[] = []; // cú đánh chỉ biết qua mạng, chờ phát tiếng ở khung hình tới
 
 const net = createNet({
   room(room) {
@@ -61,14 +60,15 @@ const net = createNet({
       setPaused(false);
       guest = createGuest(game);
     }
-    const before = game.world.players.map((p) => ({ ...p.pos }));
-    const ball = { ...game.world.ball.pos };
-    const { state } = game;
-    missed.push(...guest.apply(s));
-    announce(state);
+    const { players, ball } = guest.scene.world;
+    const before = [...players.map((p) => ({ x: p.pos.x, y: 0, z: p.pos.z })), { ...ball.pos }];
+    guest.apply(s);
     // Chỗ vừa đoán sai thì trượt dần về chỗ đúng thay vì giật.
-    game.world.players.forEach((p, i) => before[i] && drift(i, before[i].x - p.pos.x, 0, before[i].z - p.pos.z));
-    drift(4, ball.x - game.world.ball.pos.x, ball.y - game.world.ball.pos.y, ball.z - game.world.ball.pos.z);
+    const { world } = guest.scene;
+    world.players.forEach(({ pos }, i) => players[i] && drift(i, before[i].x - pos.x, 0, before[i].z - pos.z));
+    const { pos } = world.ball;
+    const was = before.at(-1)!;
+    drift(4, was.x - pos.x, was.y - pos.y, was.z - pos.z);
   },
   wish: (owner, spans) => remotes.get(owner)?.push(spans),
 });
@@ -96,8 +96,7 @@ function drift(i: number, x: number, y: number, z: number) {
   if (Math.hypot(s.x, s.y, s.z) > 1.2) Object.assign(s, { x: 0, y: 0, z: 0 }); // xa quá là sang pha khác, không phải đoán sai
 }
 /** way 1: dời mọi thứ theo độ lệch để vẽ, -1: trả lại chỗ thật. */
-function shift(way: 1 | -1) {
-  const { ball, players } = game.world;
+function shift({ world: { ball, players } }: Game, way: 1 | -1) {
   players.forEach(({ pos }, i) => {
     pos.x += slack[i].x * way;
     pos.z += slack[i].z * way;
@@ -163,17 +162,19 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && playing()) setPaused(true);
 });
 
+let told: Game['state'] = 'menu';
 /** Tiếng theo trạng thái vừa đổi. */
-function announce(was: string) {
-  if (game.state === was) return;
-  if (game.state === 'point') audio.onPoint(game.loser === 1);
-  if (game.state === 'awaken') audio.onAwaken();
-  if (game.state === 'win' || game.state === 'lose') audio.onEnd(game.state === 'win');
+function announce({ state, loser }: Game) {
+  if (state === told) return;
+  told = state;
+  if (state === 'point') audio.onPoint(loser === 1);
+  if (state === 'awaken') audio.onAwaken();
+  if (state === 'win' || state === 'lose') audio.onEnd(state === 'win');
 }
-function react(events: GameEvent[]) {
-  view.note(game, events);
+function react(events: GameEvent[], seen = game) {
+  view.note(seen, events);
   for (const e of events) {
-    audio.onEvent(e, game.world.ball.pos.x);
+    audio.onEvent(e, seen.world.ball.pos.x);
     if (e.type === 'hit' && e.by === 0 && e.flaw) showFlaw(e.flaw, view.shoulder(game.world.players[0]));
   }
 }
@@ -184,36 +185,40 @@ function frame(now: number) {
   // Khách mở bảng tạm dừng thì trận vẫn chạy ở máy chủ phòng.
   const dt = (guest ? hostPaused : paused) ? 0 : Math.min(MAX_DELTA, real);
   last = now;
-  const { state } = game;
-  react(missed.splice(0));
-  let wishes: Parameters<typeof broadcast>[0];
   for (left += dt; left >= STEP; left -= STEP) {
     input.advance(now - left * 1000);
-    if (guest) react(guest.step(input.intent));
+    if (guest) guest.step(input.intent);
     else if (remotes.size && net.room?.playing) {
       const rest = hostWishes(game, [...remotes.values()]);
-      wishes = [input.intent, ...rest];
-      react(tick(game, input.intent, rest));
+      const { state } = game;
+      const events = tick(game, input.intent, rest);
+      react(events);
+      sendIn -= STEP;
+      if (sendIn <= 0 || isNews(game, state, events)) {
+        sendIn = SEND;
+        broadcast([input.intent, ...rest]);
+      }
     } else react(tick(game, input.intent));
   }
-  announce(state);
   if (guest) {
     net.sendWish(guest.take());
     quiet += real;
     const fade = Math.exp(-real * 12);
     for (const s of slack) Object.assign(s, { x: s.x * fade, y: s.y * fade, z: s.z * fade });
-  } else if (wishes && (sendIn -= real) <= 0) {
-    sendIn = SEND;
-    broadcast(wishes);
+    const events = guest.show(dt);
+    react(events, guest.scene);
   }
-  if (guest) shift(1);
-  view.draw(game, input.intent, dt, real);
-  if (guest) shift(-1);
+  const seen = guest?.scene ?? game;
+  announce(seen);
+  if (guest) shift(seen, 1);
+  view.draw(seen, input.intent, dt, real);
+  if (guest) shift(seen, -1);
   game.cast.forEach((_, i) => {
     if (view.steps(i) !== steps[i]) audio.onStep(i % 2, game.world.players[i].pos.x);
     steps[i] = view.steps(i);
   });
-  drawUi(game, paused, view.out, !guest ? '' : hostPaused ? 'Chủ phòng đang tạm dừng' : quiet > QUIET ? 'Mạng chậm, đang chờ chủ phòng…' : '');
+  drawUi(seen, paused, view.out, !guest ? '' : hostPaused ? 'Chủ phòng đang tạm dừng' : quiet > QUIET ? 'Mạng chậm, đang chờ chủ phòng…' : '');
+  showPing(guest && playing() ? guest.lag : 0);
   const me = game.world.players[0];
   showPower(playing() ? me.held : 0, view.shoulder(me));
 }

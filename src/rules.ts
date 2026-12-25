@@ -22,6 +22,7 @@ export type Game = {
   ais: Ai[]; // mỗi người một bộ, chỉ dùng khi máy điều khiển người đó
   cast: number[]; // mỗi chỗ đứng là nhân vật nào, theo thứ tự LEVELS
   levels: Level[]; // sức của từng người khi máy điều khiển
+  clock: number; // số bước đã chạy, không về 0 khi sang trận mới
   right: [number, number]; // đánh đôi: ai của mỗi đội đang giữ ô bên phải
   awake: number; // người đã vào phase 2, -1 là chưa có
   score: [number, number];
@@ -40,7 +41,7 @@ export function newGame(seed: number): Game {
     ball: { pos: { x: 0, y: BALL_R, z: 0 }, vel: { x: 0, y: 0, z: 0 } },
     players: [], lastHit: 1, hitter: 1, taker: 0, hitId: 0, hits: 0, bounces: 0, server: 1, box: -1, live: false, seed,
   };
-  const g: Game = { state: 'menu', timer: 0, world, ais: [], cast: [], levels: [], right: [0, 1], awake: -1, score: [0, 0], toss: 0, force: 0, fresh: true, stats: [], slide: [], loser: 1, by: 1, reason: 'out' };
+  const g: Game = { state: 'menu', timer: 0, clock: 0, world, ais: [], cast: [], levels: [], right: [0, 1], awake: -1, score: [0, 0], toss: 0, force: 0, fresh: true, stats: [], slide: [], loser: 1, by: 1, reason: 'out' };
   startMatch(g, 0);
   g.state = 'menu';
   return g;
@@ -199,6 +200,7 @@ export function tick(g: Game, mine: Intent, rest?: Intent[]): GameEvent[] {
   const w = g.world;
   const events: GameEvent[] = [];
   if (g.state === 'menu') return events;
+  g.clock++;
   rest ??= g.cast.slice(1).map((_, k) => think(g, k + 1));
   g.timer += STEP;
   const pressed = mine.hold || mine.lob;

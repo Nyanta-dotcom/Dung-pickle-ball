@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { canvasTexture, createArena, SUN } from './arena.ts';
 import { createPerson, type Look } from './characters.ts';
-import { BALL_R, C, CHARGE, COURT, HIT_Y, ME, SERVE } from './constants.ts';
+import { BALL_R, C, CHARGE, COURT, HIT_Y, ME, SERVE, STEP } from './constants.ts';
 import { createEffects } from './effects.ts';
 import { clamp, predictPath, sign, teamOf, type GameEvent, type Sample, type Side, type Vec } from './physics.ts';
 import { atHand, canHit, gapTo, inKitchen, landsIn, type Intent, type Player } from './player.ts';
@@ -196,6 +196,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
   const screen = { x: 0, y: 0 };
   let path: Sample[] = [];
   let pathId = -1;
+  let pathAt = 0; // clock lúc tính path
   let age = 0; // giây từ lúc tính path
 
   /** Đổi sang hệ tọa độ của người đó: bên người chơi thì xoay nửa vòng quanh giữa sân. */
@@ -304,12 +305,12 @@ export async function createScene(canvas: HTMLCanvasElement) {
       const me = w.players[0];
       const { pos } = w.ball;
 
-      age += dt;
       if (pathId !== w.hitId) {
         pathId = w.hitId;
         path = predictPath(w.ball);
-        age = 0;
+        pathAt = g.clock;
       }
+      age = (g.clock - pathAt) * STEP;
       cast.forEach((_, i) => drawPerson(g, i, dt));
       const holding = g.state === 'serve' || g.state === 'menu' || g.state === 'awaken';
       if (holding) effects.clear(pos);

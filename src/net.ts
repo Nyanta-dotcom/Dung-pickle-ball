@@ -2,7 +2,7 @@ import Peer, { type DataConnection } from 'peerjs';
 import { cleanSpans, HOST, join, leave, openRoom, sit, type Seat, type Snapshot, type Span } from './online.ts';
 
 /** Phòng chơi: hai trình duyệt nối thẳng với nhau (WebRTC). Máy chủ công cộng của PeerJS chỉ giúp tìm nhau theo ID phòng. */
-const VERSION = 1; // tăng khi đổi dữ liệu gửi qua mạng, để hai bản khác nhau không chơi chung
+const VERSION = 2; // tăng khi đổi dữ liệu gửi qua mạng, để hai bản khác nhau không chơi chung
 const PREFIX = 'dung-pickle-ball-';
 const WAIT = 15000; // ms, quá lâu không vào được thì báo
 

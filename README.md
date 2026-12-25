@@ -76,6 +76,7 @@ Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân
 - Chỉ chủ phòng tạm dừng được, bấm **Chơi lại** được và đưa cả phòng về màn chờ được.
 - Khách thoát giữa trận thì máy đánh thay. ID còn dùng được, nên khách vào lại được.
 - Mọi người phải chạy cùng một bản game. Game báo khác bản thì cả hai bấm `Ctrl + F5`.
+- Góc dưới bên trái của người vào phòng có số **Trễ mạng**. Dưới 150 ms là chơi tốt, trên 300 ms thì cú đánh của người khác tới muộn thấy rõ.
 - Hai máy nối thẳng với nhau, nên mạng trường học hoặc công ty có thể chặn. Khi đó hãy thử mạng khác, ví dụ phát wifi từ điện thoại.
 
 ## Điều khiển
@@ -228,6 +229,8 @@ Nút **Cài đặt** có ở trang chủ và lúc tạm dừng.
 | Mở trên điện thoại không chơi được | Game chưa hỗ trợ cảm ứng |
 | Không tìm thấy phòng | Kiểm tra lại ID. Chủ phòng phải còn mở phòng |
 | Không nối được tới chủ phòng | Mạng của một trong hai máy chặn kết nối thẳng. Thử mạng khác |
+| Người vào phòng thấy lag, Trễ mạng cao | Hai bên dùng wifi gần bộ phát hoặc cắm dây, tắt tải tệp và xem phim, rồi vào lại phòng. Đang dùng 4G thì thử wifi |
+| Người vào phòng thấy lag, Trễ mạng thấp | Máy đó vẽ không kịp. Bật tăng tốc đồ họa hoặc hạ Đồ họa như trên |
 | Bản game của hai máy khác nhau | Cả hai bấm `Ctrl + F5` |
 
 ---
@@ -335,7 +338,7 @@ stateDiagram-v2
 
 **Máy.** Chờ hết thời gian phản xạ, đoán đường bóng, chọn chỗ đón, chọn cú rồi bấm nút. Các nhân vật chỉ khác nhau ở các con số trong `LEVELS`. Ở 2v2, hai người cùng đội chia bóng theo ai tới chỗ đón dễ hơn (`claim` trong `ai.ts`).
 
-**Online.** Trình duyệt của chủ phòng chạy trận thật. Khách gửi `Intent` lên và nhận trạng thái trận về 30 lần mỗi giây. Vì mô phỏng lặp lại được, máy khách chạy tiếp từ trạng thái vừa nhận tới hiện tại bằng đúng bộ luật đó, nên khách bấm là thấy nhân vật mình chạy và đánh ngay dù mạng trễ. Người chơi nào cũng thấy mình ở nửa sân gần: `seenFrom` trong `online.ts` xoay trận theo chỗ ngồi.
+**Online.** Trình duyệt của chủ phòng chạy trận thật. Khách gửi `Intent` lên và nhận trạng thái trận về 30 lần mỗi giây. Vì mô phỏng lặp lại được, máy khách chạy tiếp từ trạng thái vừa nhận tới hiện tại bằng đúng bộ luật đó, nên khách bấm là thấy nhân vật mình chạy và đánh ngay dù mạng trễ. Cú đánh của người khác thì phải chờ tin mới biết, nên máy khách vẽ họ trễ đúng bằng độ trễ mạng, và cho bóng chạy chậm lại một chút khi bay về phía họ, nhanh lên một chút khi bay về phía mình. Nhờ vậy bóng không nhảy chỗ. Người chơi nào cũng thấy mình ở nửa sân gần: `seenFrom` trong `online.ts` xoay trận theo chỗ ngồi.
 
 ## Chỉnh số
 
@@ -361,13 +364,13 @@ Chơi online thì mọi người phải dùng cùng một bộ số. Đổi số
 
 ## Kiểm thử
 
-`npm test` chạy 33 bài kiểm tra trong khoảng 15 giây:
+`npm test` chạy 34 bài kiểm tra trong khoảng 15 giây:
 
 - **Vật lý:** độ nảy đúng chuẩn, bóng không xuyên lưới, cú đánh rơi gần điểm ngắm.
 - **Điều khiển:** nhấn nhanh, giữ, chuột phải ra đúng cú; một lần bấm chỉ tính một cú.
 - **Luật:** giao bóng, hai lần nảy, kitchen, chạm vạch, điều kiện thắng.
 - **2v2 và phase 2:** thứ tự giao và đỡ, chia bóng, trận nào cũng kết thúc, ThinCao mạnh lên đúng lúc.
-- **Online:** khách ở mọi chỗ đánh được khi mạng trễ 60 ms mỗi chiều, hai bên khớp tỉ số, gói dữ liệu hỏng bị loại, đổi chỗ và rời phòng.
+- **Online:** khách ở mọi chỗ đánh được khi mạng trễ 60 ms mỗi chiều, bóng không nhảy chỗ, hai bên khớp tỉ số, mạng khựng xong thì hết trễ, gói dữ liệu hỏng bị loại, đổi chỗ và rời phòng.
 - **Đồ họa:** tự hạ và nâng mức hình.
 - **Cân bằng:** cho máy đấu máy để chắc rằng mức khó hơn thật sự khó hơn, dink kiên nhẫn và đánh mạnh đúng lúc đều thắng được, còn lúc nào cũng đánh hết lực thì thua mức Khó.
 

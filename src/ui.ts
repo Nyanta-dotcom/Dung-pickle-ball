@@ -84,6 +84,9 @@ function drawStats({ stats: [stats] }: Game) {
 const trail: (() => void)[] = [];
 let inRoom = false; // đang ở màn phòng chơi online
 let shown = '';
+/** Độ trễ mạng của khách, tính bằng giây. 0: không có gì để báo. */
+export const showPing = (lag: number) => setText('ping', lag ? `Trễ mạng ${Math.round(lag * 100)}0 ms` : '');
+
 /** Vẽ chữ theo trạng thái trận. Chỉ đụng vào trang khi có gì đổi. note: dòng báo thay cho gợi ý, ví dụ mất mạng. */
 export function drawUi(g: Game, paused: boolean, out: boolean, note = '') {
   const menu = g.state === 'menu';

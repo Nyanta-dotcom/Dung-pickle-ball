@@ -1,14 +1,15 @@
-import { LEVELS, ME } from './constants.ts';
-import { clamp, type GameEvent, type Point, type Vec } from './physics.ts';
+import { LEVELS, ME, STEP } from './constants.ts';
+import { clamp, lerp, type GameEvent, type Point, type Vec } from './physics.ts';
 import { makeIntent, type Intent } from './player.ts';
 import { think, tick, type Game } from './rules.ts';
 
 /**
  * Chơi qua mạng. Máy của chủ phòng chạy trận thật; khách gửi ý định, nhận lại trạng thái rồi chạy tiếp cùng bộ luật
  * trên máy mình cho tới hiện tại, nên thấy mình chạy và đánh ngay, không phải chờ một vòng mạng.
+ * Bóng và người khác thì vẽ trễ đúng bằng độ trễ mạng, nên cú đánh của họ tới nơi trước khi bóng được vẽ tới tay họ (xem createGuest).
  * Ai cũng thấy mình là người 0: chỗ i của chủ phòng là chỗ i ^ seat của khách ngồi ở seat.
  */
-const SHARED = ['state', 'timer', 'world', 'cast', 'right', 'awake', 'score', 'toss', 'force', 'stats', 'slide', 'loser', 'by', 'reason'] as const;
+const SHARED = ['state', 'timer', 'clock', 'world', 'cast', 'right', 'awake', 'score', 'toss', 'force', 'stats', 'slide', 'loser', 'by', 'reason'] as const;
 type Shared = Pick<Game, (typeof SHARED)[number]>;
 /** ack: chủ phòng đã dùng tới bước thứ mấy của khách. */
 export type Snapshot = Shared & { wishes: Intent[]; paused: boolean; ack: number };
@@ -53,13 +54,20 @@ export const cleanSpans = (list: unknown): Span[] =>
     wish: { move: point(s?.wish?.move, 1), aim: point(s?.wish?.aim, 8), hold: s?.wish?.hold === true, lob: s?.wish?.lob === true },
   }));
 
-const LATE = 36; // bước (0,15 giây): ý định của khách dồn lại quá chừng này thì bỏ bớt cho kịp
+// Ý định của khách tới không đều nên chủ phòng luôn giữ một ít để dành. Mạng khựng một lần, hay máy chủ phòng chạy chậm hơn, thì
+// phần để dành phình ra và cộng thẳng vào độ trễ của khách, nên phần thừa phải đọc nhanh dần cho hết.
+const SPARE = 4; // bước để dành
+const WATCH = 120; // bước, theo dõi trong chừng này để biết thừa bao nhiêu, rồi đọc hết phần thừa trong cũng chừng ấy
+const LATE = 60; // bước (0,25 giây), dồn quá chừng này thì bỏ ngay
 
 /** Phía chủ phòng: ý định của một khách, đọc dần mỗi bước mô phỏng một nấc. */
 export function createRemote(seat: number) {
   const queue: Span[] = [];
   let wish = makeIntent(0);
   let done = 0;
+  let count = 0;
+  let least = Infinity; // từ đầu lượt theo dõi, lúc ít nhất còn dư mấy bước
+  let extra = 0; // số bước cần đọc thêm
   const next = () => {
     const span = queue[0];
     if (!span) return;
@@ -67,13 +75,27 @@ export function createRemote(seat: number) {
     done = ++span.from;
     if (--span.n === 0) queue.shift();
   };
+  /** Đọc thêm một bước. Dừng ở chỗ nút chuột vừa đổi, kẻo mất một lần bấm. */
+  const skip = () => {
+    const span = queue[0];
+    if (!span || span.wish.hold !== wish.hold || span.wish.lob !== wish.lob) return false;
+    next();
+    return true;
+  };
   return {
     seat,
     push: (spans: Span[]) => void queue.push(...spans),
     /** Ý định của khách, theo hướng nhìn của chủ phòng. */
     pull() {
       next();
-      for (let waiting = queue.reduce((sum, s) => sum + s.n, 0); waiting > LATE; waiting--) next();
+      let waiting = queue.reduce((sum, s) => sum + s.n, 0);
+      least = Math.min(least, waiting);
+      if (++count % WATCH === 0) {
+        extra = Math.max(0, least - SPARE);
+        least = Infinity;
+      }
+      if (extra && count % Math.ceil(WATCH / extra) === 0 && skip()) waiting--;
+      while (waiting > LATE && skip()) waiting--;
       return turnWish(wish, seat);
     },
     get done() {
@@ -87,6 +109,9 @@ export type Remote = ReturnType<typeof createRemote>;
 export const hostWishes = (g: Game, remotes: Remote[]) =>
   g.cast.slice(1).map((_, k) => remotes.find((r) => r.seat === k + 1)?.pull() ?? think(g, k + 1));
 
+/** Có chuyện khách không tự đoán được: phải báo đúng ở bước đó, không chờ tới lượt gửi. was: trạng thái trước bước này. */
+export const isNews = (g: Game, was: Game['state'], events: GameEvent[]) => g.state !== was || events.some((e) => e.type === 'hit');
+
 export function snapshot(g: Game, wishes: Intent[], paused: boolean, remote: Remote): Snapshot {
   const shared = Object.fromEntries(SHARED.map((key) => [key, g[key]])) as Shared;
   return seenFrom({ ...shared, wishes, paused, ack: remote.done }, remote.seat);
@@ -94,22 +119,61 @@ export function snapshot(g: Game, wishes: Intent[], paused: boolean, remote: Rem
 
 const same = (a: Intent, b: Intent) => a.hold === b.hold && a.lob === b.lob && a.move.x === b.move.x && a.move.z === b.move.z && a.aim.x === b.aim.x && a.aim.z === b.aim.z;
 
-/** Phía khách: nhớ ý định của mình, gửi đi, và mỗi khi có trạng thái mới thì chạy lại từ đó tới hiện tại. */
+/** Một bước đã chạy trên máy khách: trận lúc đó và những gì vừa xảy ra. */
+type Frame = { game: Game; events: GameEvent[] };
+const copy = (g: Game): Game => {
+  const { ball, players } = g.world;
+  return {
+    ...g, score: [...g.score],
+    world: { ...g.world, ball: { pos: { ...ball.pos }, vel: { ...ball.vel } }, players: players.map((p) => ({ ...p, pos: { ...p.pos }, vel: { ...p.vel } })) },
+  };
+};
+const EASE = 0.35; // giây, cảnh vẽ đuổi theo chỗ cần tới nhanh cỡ nào
+const FORGET = 12; // bước mỗi giây, mạng hết khựng thì độ trễ giảm nhanh cỡ này
+const FILM = 480; // bước, giữ lại chừng này để vẽ trễ
+
+/**
+ * Phía khách: nhớ ý định của mình, gửi đi, và mỗi khi có trạng thái mới thì chạy lại từ đó tới hiện tại.
+ *
+ * Trạng thái ở hiện tại (`g`) chỉ đúng với chính khách. Cú đánh của người khác thì một vòng mạng sau mới biết, lúc đó bóng đã
+ * bay lố vài mét; vẽ thẳng `g` thì mỗi cú đánh bóng lại nhảy. Vì vậy `show` vẽ người khác trễ `lag` bước, và cho bóng chạy hơi
+ * chậm lại khi bay về phía họ, hơi nhanh lên khi bay về phía mình: tới tay ai thì đúng giờ của người đó.
+ */
 export function createGuest(g: Game) {
   let past: Span[] = []; // những bước chủ phòng chưa dùng
   let now = 0; // số bước đã chạy
   let sent = 0;
   let rest: Intent[] = g.cast.slice(1).map(() => makeIntent(0));
-  // Bấm để khỏi chờ giữa hai pha là việc của chủ phòng.
-  const step = (wish: Intent) => tick(g, g.state === 'point' ? { ...wish, hold: false, lob: false } : wish, rest);
+  let film: Frame[] = []; // các bước gần đây, clock liền nhau, bước cuối là hiện tại
+  let shown = 0; // clock đang vẽ
+  let lag = 0; // bước, hiện tại đi trước tin mới nhất của chủ phòng bao xa
+  let overdue: GameEvent[] = []; // chuyện của người khác tới quá trễ, cảnh đã vẽ qua lúc đó
+  let scene = g;
+
+  const frame = (clock: number) => film[clamp(Math.floor(clock) - film[0].game.clock, 0, film.length - 1)];
+  function step(wish: Intent) {
+    // Bấm để khỏi chờ giữa hai pha là việc của chủ phòng.
+    const events = tick(g, g.state === 'point' ? { ...wish, hold: false, lob: false } : wish, rest);
+    film.push({ game: copy(g), events });
+  }
+  function compose() {
+    const at = frame(shown).game;
+    const others = frame(g.clock - lag).game.world.players;
+    // Vẽ giữa hai bước, vì giờ của bóng không chạy đúng nhịp khung hình.
+    const { pos: a, vel } = at.world.ball;
+    const { pos: b } = frame(shown + 1).game.world.ball;
+    const k = shown % 1;
+    const ball = { pos: { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k) }, vel };
+    scene = { ...at, world: { ...at.world, ball, players: others.map((p, i) => (i ? p : g.world.players[0])) } };
+  }
   return {
     /** Một bước trên máy khách. */
-    step(wish: Intent): GameEvent[] {
+    step(wish: Intent) {
       const last = past.at(-1);
       if (last && last.from >= sent && same(last.wish, wish)) last.n++;
       else past.push({ from: now, n: 1, wish: { ...wish } });
       now++;
-      return step(wish);
+      step(wish);
     },
     /** Những bước chưa gửi. */
     take() {
@@ -117,17 +181,49 @@ export function createGuest(g: Game) {
       sent = now;
       return fresh;
     },
-    /** Nhận trạng thái mới. Trả về cú đánh mà máy khách chưa kịp thấy, để có tiếng và hiệu ứng. */
-    apply(s: Snapshot): GameEvent[] {
-      const known = g.world.hitId;
-      const { wishes, paused, ack, ...shared } = s;
+    /** Nhận trạng thái mới. */
+    apply({ wishes, paused, ack, ...shared }: Snapshot) {
+      const first = film[0]?.game.clock ?? Infinity;
+      const known = film.length ? frame(shared.clock) : null;
+      const events = known?.game.clock === shared.clock ? known.events : [];
+      const { hitId, hitter, lastHit, ball, bounces } = shared.world;
+      if (known && hitId > known.game.world.hitId) {
+        const hit: GameEvent = { type: 'hit', side: lastHit, by: hitter, kind: 'drive', speed: Math.hypot(ball.vel.x, ball.vel.y, ball.vel.z), volley: bounces === 0, flaw: null };
+        (shared.clock > shown ? events : overdue).push(hit);
+      }
       Object.assign(g, shared);
       rest = wishes.slice(1);
       past = past.filter((p) => p.from + p.n > ack);
+      film = shared.clock >= first && shared.clock <= first + film.length ? film.slice(0, shared.clock - first) : [];
+      film.push({ game: copy(g), events });
       if (!paused) for (const p of past) for (let i = Math.max(p.from, ack); i < p.from + p.n; i++) step(p.wish);
-      const { hitId, hitter, lastHit, ball, bounces } = g.world;
-      if (hitId <= known) return [];
-      return [{ type: 'hit', side: lastHit, by: hitter, kind: 'drive', speed: Math.hypot(ball.vel.x, ball.vel.y, ball.vel.z), volley: bounces === 0, flaw: null }];
+      lag = Math.max(g.clock - shared.clock, lag);
+      if (!known) shown = g.clock - lag;
+      compose();
+    },
+    /** Cho cảnh vẽ chạy tiếp dt giây. Trả về những gì vừa xảy ra trong cảnh. */
+    show(dt: number): GameEvent[] {
+      const { server, taker, lastHit } = g.world;
+      lag = Math.max(0, lag - dt * FORGET);
+      const mine = g.state === 'serve' ? server === 0 : lastHit === 1 && taker === 0; // sắp tới lượt mình đánh
+      const behind = g.clock - shown - (mine ? 0 : lag);
+      const from = Math.floor(shown);
+      shown = Math.min(g.clock, shown + (dt / STEP) * (1 + clamp((behind * STEP) / EASE, -0.5, 1)));
+      if (g.clock - shown > FILM / 2) shown = g.clock - lag; // đứng hình quá lâu
+      const events = overdue;
+      overdue = [];
+      for (let c = Math.max(from + 1, film[0].game.clock); c <= shown; c++) events.push(...frame(c).events);
+      if (film.length > FILM) film = film.slice(-FILM);
+      compose();
+      return events;
+    },
+    /** Trận để vẽ: mình ở hiện tại, bóng và người khác theo giờ đang vẽ. */
+    get scene() {
+      return scene;
+    },
+    /** Giây, từ lúc bấm tới lúc chủ phòng thấy rồi báo lại. */
+    get lag() {
+      return lag * STEP;
     },
   };
 }

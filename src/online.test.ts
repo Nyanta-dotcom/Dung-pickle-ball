@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ME, STEP } from './constants.ts';
-import { cleanSpans, createGuest, createRemote, HOST, hostWishes, join, leave, openRoom, seenFrom, sit, snapshot, type Span } from './online.ts';
+import { cleanSpans, createGuest, createRemote, HOST, hostWishes, isNews, join, leave, openRoom, seenFrom, sit, snapshot, type Span } from './online.ts';
 import { makeIntent } from './player.ts';
 import { newGame, startMatch, think, tick, toMenu, type Game } from './rules.ts';
 
@@ -33,20 +33,25 @@ function link(seat: number, pair: boolean, lag: number, seconds: number) {
   const up: { at: number; spans: Span[] }[] = [];
   const down: { at: number; data: string }[] = [];
   let own = 0;
+  let ball = 0;
   let hits = 0;
   let started = false;
   for (let n = 0; n < seconds / STEP; n++) {
     while (up[0]?.at <= n) remote.push(cleanSpans(JSON.parse(JSON.stringify(up.shift()!.spans))));
     const rest = hostWishes(host, [remote]);
     const me = think(host, 0);
-    tick(host, me, rest);
-    if (n % 8 === 0) down.push({ at: n + lag, data: JSON.stringify(snapshot(host, [me, ...rest], false, remote)) });
+    const { state } = host;
+    const events = tick(host, me, rest);
+    if (n % 8 === 0 || isNews(host, state, events)) down.push({ at: n + lag, data: JSON.stringify(snapshot(host, [me, ...rest], false, remote)) });
     if (down[0]?.at <= n) {
       const s = JSON.parse(down.shift()!.data);
-      const before = structuredClone(mirror.world);
+      const { state } = guest.scene;
+      const before = structuredClone(guest.scene.world);
       guest.apply(s);
-      if (started && mirror.state === 'rally' && mirror.world.hits > 0 && before.hitId === mirror.world.hitId) {
-        own = Math.max(own, Math.hypot(before.players[0].pos.x - mirror.world.players[0].pos.x, before.players[0].pos.z - mirror.world.players[0].pos.z));
+      const { world } = guest.scene;
+      if (started && state === 'rally' && guest.scene.state === 'rally') {
+        own = Math.max(own, Math.hypot(before.players[0].pos.x - world.players[0].pos.x, before.players[0].pos.z - world.players[0].pos.z));
+        ball = Math.max(ball, Math.hypot(before.ball.pos.x - world.ball.pos.x, before.ball.pos.z - world.ball.pos.z));
       }
       started = true;
     }
@@ -54,20 +59,23 @@ function link(seat: number, pair: boolean, lag: number, seconds: number) {
     // Khách để máy chơi hộ, theo đúng những gì khách nhìn thấy.
     mirror.levels[0] = { ...mirror.levels[0], reaction: 0.25, error: 1 };
     const wish = think(mirror, 0);
-    for (const e of guest.step(wish)) if (e.type === 'hit' && e.by === 0) hits++;
-    if (n % 4 === 0) up.push({ at: n + lag, spans: guest.take() });
+    guest.step(wish);
+    if (n % 4) continue;
+    for (const e of guest.show(STEP * 4)) if (e.type === 'hit' && e.by === 0) hits++;
+    up.push({ at: n + lag, spans: guest.take() });
   }
-  return { host, mirror, own, hits };
+  return { host, mirror, own, ball, hits };
 }
 
 test.each([[1, false], [2, true], [3, true]])('khách ở chỗ %i đánh được qua mạng trễ 60 ms, trận hai bên khớp nhau', (seat, pair) => {
-  const { host, mirror, own, hits } = link(seat, pair, Math.round(0.06 / STEP), 40);
+  const { host, mirror, own, ball, hits } = link(seat, pair, Math.round(0.06 / STEP), 40);
   expect(hits).toBeGreaterThan(3);
   expect(host.score[0] + host.score[1]).toBeGreaterThan(0);
   const seen = seenFrom(shared(host), seat);
   expect(mirror.score.reduce((a, b) => a + b)).toBeCloseTo(seen.score.reduce((a, b) => a + b), -0.5);
   expect(mirror.cast).toEqual(seen.cast);
   expect(own).toBeLessThan(0.25); // mình chạy trên máy mình không bị kéo giật
+  expect(ball).toBeLessThan(0.6); // đối thủ đánh thì bóng không nhảy chỗ, dù tin tới trễ
 });
 
 test('trận của chủ phòng kết thúc thì máy khách về menu mà không hỏng', () => {
@@ -77,6 +85,25 @@ test('trận của chủ phòng kết thúc thì máy khách về menu mà khôn
   createGuest(mirror).apply(snapshot(host, host.cast.map(() => makeIntent(0)), false, createRemote(1)));
   toMenu(mirror);
   expect(tick(mirror, makeIntent(0))).toEqual([]);
+});
+
+test('mạng khựng một lần rồi thôi thì độ trễ của khách trở lại như cũ', () => {
+  const remote = createRemote(1);
+  const wish = makeIntent(0);
+  let sent = 0;
+  const send = (n: number) => remote.push([{ from: (sent += n) - n, n, wish }]);
+  const run = (seconds: number) => {
+    for (let n = 0; n < seconds / STEP; n++) {
+      if (n % 4 === 0) send(4);
+      remote.pull();
+    }
+    return sent - remote.done;
+  };
+  run(1);
+  for (let n = 0; n < 60; n++) remote.pull(); // 0,25 giây không có gói nào
+  send(60); // rồi tới cùng lúc
+  expect(run(0.1)).toBeGreaterThan(50);
+  expect(run(4)).toBeLessThan(10);
 });
 
 test('gói hỏng từ mạng không lọt vào trận', () => {

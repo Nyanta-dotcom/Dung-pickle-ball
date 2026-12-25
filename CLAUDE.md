@@ -33,6 +33,8 @@ Người trong trận đánh số 0-3: 0 là mình, 2 là đồng đội, 1 và 
 
 ## Chơi online
 - Máy chủ phòng chạy trận thật. Khách gửi `Intent` theo từng bước, nhận trạng thái 30 lần/giây rồi chạy lại những bước chưa được xác nhận bằng chính `tick`. Vì vậy mọi thứ trong `Shared` phải là JSON thường (không `Infinity`, không hàm), và luật không được dùng gì ngoài state và `random(w)`.
+- Máy khách có hai giờ: `g` là hiện tại (chỉ đúng với chính mình), `guest.scene` là cảnh để vẽ, phát tiếng, hiện chữ (người khác và bóng theo tin đã xác nhận). Đừng vẽ thẳng `g`: đối thủ đánh thì tin tới sau một vòng mạng, bóng sẽ nhảy vài mét (lỗi lag người dùng báo ngày 25/12/2026).
+- Chủ phòng gửi ngay ở bước có cú đánh hoặc đổi trạng thái (`isNews`), và đọc dần phần ý định bị dồn (`SPARE`) để độ trễ không tăng mãi sau mỗi lần mạng khựng.
 - Ai cũng là người 0 trên máy mình. `seenFrom` đổi chỗ người và xoay sân; thêm trường mới vào `Game` hay `World` mà có vị trí, bên, hoặc số người thì phải thêm ở đó.
 - Đổi dữ liệu gửi qua mạng, luật, hoặc số trong `constants.ts` thì tăng `VERSION` trong `net.ts`.
 - Dùng máy chủ công cộng của PeerJS để tìm nhau, không có máy chủ riêng (người dùng muốn web tĩnh miễn phí). Khách thoát thì máy đánh thay, chủ phòng thoát thì phòng đóng.

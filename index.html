@@ -70,6 +70,7 @@
       #hud b + b { border-left: 2px solid #fff; }
 
       #hint { position: fixed; inset: 80px 16px auto; text-align: center; pointer-events: none; font-size: 24px; text-shadow: 0 1px 2px #000, 0 0 10px #000c; }
+      #ping { position: fixed; left: 16px; bottom: 12px; pointer-events: none; font-size: 14px; text-shadow: 0 1px 2px #000, 0 0 10px #000c; }
       #hint[data-side="0"] { color: #ffb4a6; }
       #hint[data-side="1"] { color: var(--ball); }
       /* Phase 2 của trùm: sân tối lại, viền tím. */
@@ -120,6 +121,7 @@
     <div id="hud" hidden><span id="us"></span><b id="mine"></b><b id="theirs"></b><span id="foe"></span></div>
     <div id="hint" role="status"></div>
     <div id="flaw"></div>
+    <div id="ping"></div>
     <div id="power" hidden><i></i></div>
 
     <nav id="home" class="page" hidden>
