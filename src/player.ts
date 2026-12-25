@@ -1,4 +1,4 @@
-import { ARMED, BALL_R, BUFF, C, CHARGE, COURT, FLIGHT_DIST, FOG, FOOT_R, HIT_Y, HOME, LINE, NERF, STEP, TAP } from './constants.ts';
+import { ARMED, BALL_R, BUFF, C, CHARGE, COURT, FLIGHT_DIST, FOG, FOOT_R, HIT_Y, HOME, LINE, NERF, PULLS, STEP, TAP } from './constants.ts';
 import { clamp, inCourt, lerp, random, sign, solveShot, teamOf, type Ball, type Flaw, type GameEvent, type Kind, type Point, type Side, type Vec } from './physics.ts';
 
 /** Ý định của người chơi hoặc máy. Hai bên dùng chung kiểu này, nên máy không làm được gì hơn người. */
@@ -23,6 +23,8 @@ export type Player = {
   buff: number; // giây còn được Trò chơi ngàn năm tăng sức
   stun: number; // giây còn đứng khựng
   nerf: boolean; // đang bị kéo vào lãnh địa của đối thủ
+  pet: number; // con gacha đang bám theo, theo thứ tự PULLS
+  petLeft: number; // giây con đó còn tác dụng
 };
 /** Trong lãnh địa: mỗi đội còn ai trên sân, và ai là người bị bắt vào. */
 export type Duel = { pair: [number, number]; foe: number };
@@ -44,12 +46,14 @@ export type World = {
 };
 
 export const makePlayer = (side: Side): Player => ({
-  pos: { x: 0, z: sign(side) * HOME.back }, vel: { x: 0, z: 0 }, held: 0, lobbing: false, shot: null, gap: 99, speed: 1, error: 1, buff: 0, stun: 0, nerf: false,
+  pos: { x: 0, z: sign(side) * HOME.back }, vel: { x: 0, z: 0 }, held: 0, lobbing: false, shot: null, gap: 99, speed: 1, error: 1, buff: 0, stun: 0, nerf: false, pet: 0, petLeft: 0,
 });
 
+/** Con gacha đang có tác dụng lên người này. */
+export const petOf = (p: Player) => (p.petLeft > 0 ? PULLS[p.pet] : null);
 /** Tốc độ chạy và sai số, đã tính cả skill. */
-export const runSpeed = (p: Player) => C.run * p.speed * (p.buff > 0 ? BUFF.speed : 1) * (p.nerf ? NERF.speed : 1);
-const mistake = (p: Player) => p.error * (p.buff > 0 ? BUFF.error : 1) * (p.nerf ? NERF.error : 1);
+export const runSpeed = (p: Player) => C.run * p.speed * (p.buff > 0 ? BUFF.speed : 1) * (p.nerf ? NERF.speed : 1) * (petOf(p)?.speed ?? 1);
+const mistake = (p: Player) => p.error * (p.buff > 0 ? BUFF.error : 1) * (p.nerf ? NERF.error : 1) * (petOf(p)?.error ?? 1);
 
 /** Người bị để lại bên ngoài khi hai người khác vào lãnh địa. */
 export const outside = (w: World, i: number) => !!w.duel && !w.duel.pair.includes(i);

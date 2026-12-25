@@ -1,10 +1,25 @@
-import { CAST, SKILLS, STEP } from './constants.ts';
-import { teamOf, type Side } from './physics.ts';
+import { CAST, PITY, PULLS, SKILLS, STEP } from './constants.ts';
+import { random, teamOf, type Side } from './physics.ts';
 import { outside } from './player.ts';
 import type { Game } from './rules.ts';
 
 export const skillOf = (g: Game, i: number) => CAST[g.cast[i]].skill;
 const STALL = 3; // giây, chờ giao lâu hơn chừng này thì thôi hồi chiêu, để không ai cầm bóng câu giờ
+
+/** Người thứ i quay gacha, trả về con nào trong PULLS. Trượt 5 sao mấy lần liền thì chắc chắn ra. */
+export function roll(g: Game, i: number) {
+  const sure = ++g.missed[i] >= PITY;
+  const pool = PULLS.map((p) => (sure && p.star < 5 ? 0 : p.rate));
+  let left = random(g.world) * pool.reduce((a, b) => a + b);
+  const pull = pool.findIndex((rate) => (left -= rate) < 0);
+  if (PULLS[pull].star === 5) g.missed[i] = 0;
+  return pull;
+}
+/** Đang quay ngược thời gian: có người quay ra 5 sao. */
+export const rewinds = ({ act }: Game) => !!act && PULLS[act.pull]?.star === 5;
+const REWIND = 1.6; // giây, đoạn tua ngược thêm vào cuối cảnh
+/** Cảnh ra chiêu đang diễn dài bao nhiêu giây. */
+export const sceneTime = (g: Game) => SKILLS[skillOf(g, g.act!.by)].scene + (rewinds(g) ? REWIND : 0);
 
 /** Người thứ i ra chiêu được ngay lúc này không. */
 export function canCast(g: Game, i: number) {
@@ -49,19 +64,25 @@ export function passTime(g: Game) {
   if (g.state !== 'serve' || g.timer < STALL) g.cool = g.cool.map((t) => Math.max(0, t - STEP));
   const { fog, players } = g.world;
   if (g.state !== 'rally') {
-    for (const p of players) if (p.buff <= STEP) p.buff = 0;
+    for (const p of players) {
+      if (p.buff <= STEP) p.buff = 0;
+      if (p.petLeft <= STEP) p.petLeft = 0;
+    }
     return;
   }
   for (const side of [0, 1]) fog[side] = Math.max(0, fog[side] - STEP);
-  for (const p of players) if (p.buff > 0) p.buff = Math.max(STEP, p.buff - STEP); // hết giờ giữa pha thì còn giữ tới hết pha đó
+  // Hết giờ giữa pha thì còn giữ tới hết pha đó.
+  const wear = (left: number) => left && Math.max(STEP, left - STEP);
+  for (const p of players) Object.assign(p, { buff: wear(p.buff), petLeft: wear(p.petLeft) });
 }
 
-/** Những skill chỉ tác động lên người và sân. Lãnh địa và gacha phải dựng lại pha bóng nên nằm ở rules.ts. */
-export function affect(g: Game, by: number) {
+/** Những skill chỉ tác động lên người và sân. Lãnh địa và Rimuru phải dựng lại pha bóng nên nằm ở rules.ts. */
+export function affect(g: Game, by: number, pull: number) {
   const { players, fog } = g.world;
   const skill = skillOf(g, by);
   const foes: Side = teamOf(by) === 0 ? 1 : 0;
   const { last } = SKILLS[skill];
+  if (skill === 'gacha') players.forEach((p, i) => (PULLS[pull].foes ? teamOf(i) === foes : i === by) && Object.assign(p, { pet: pull, petLeft: last }));
   if (skill === 'puzzle') players[by].buff = last;
   if (skill === 'fog') fog[foes] = last;
   if (skill === 'bark') players.forEach((p, i) => teamOf(i) === foes && (p.stun = last));

@@ -9,7 +9,7 @@ import { think, tick, type Game, type Round } from './rules.ts';
  * Bóng và người khác thì vẽ trễ đúng bằng độ trễ mạng, nên cú đánh của họ tới nơi trước khi bóng được vẽ tới tay họ (xem createGuest).
  * Ai cũng thấy mình là người 0: chỗ i của chủ phòng là chỗ i ^ seat của khách ngồi ở seat.
  */
-const SHARED = ['state', 'timer', 'clock', 'world', 'cast', 'right', 'score', 'toss', 'force', 'stats', 'slide', 'loser', 'by', 'reason', 'skills', 'cool', 'called', 'armed', 'act', 'now', 'was'] as const;
+const SHARED = ['state', 'timer', 'clock', 'world', 'cast', 'right', 'score', 'toss', 'force', 'stats', 'slide', 'loser', 'by', 'reason', 'skills', 'cool', 'called', 'armed', 'missed', 'act', 'now', 'was'] as const;
 type Shared = Pick<Game, (typeof SHARED)[number]>;
 /** ack: chủ phòng đã dùng tới bước thứ mấy của khách. */
 export type Snapshot = Shared & { wishes: Intent[]; paused: boolean; ack: number };
@@ -37,7 +37,7 @@ export function seenFrom<T extends Shared & { wishes: Intent[] }>(s: T, seat: nu
       lastHit: w.lastHit ^ across, hitter: w.hitter ^ seat, taker: w.taker ^ seat, server: w.server ^ seat, box: w.box * flip, fog: sides(w.fog), duel: duel(w.duel),
     },
     cast: seats(s.cast), stats: seats(s.stats), slide: seats(s.slide),
-    cool: seats(s.cool), called: seats(s.called), armed: seats(s.armed), now: round(s.now), was: round(s.was),
+    cool: seats(s.cool), called: seats(s.called), armed: seats(s.armed), missed: seats(s.missed), now: round(s.now), was: round(s.was),
     act: s.act && { ...s.act, by: s.act.by ^ seat, foe: s.act.foe ^ seat },
     right: right(s.right), score: sides(s.score), loser: s.loser ^ across, by: s.by ^ seat,
     wishes: seats(s.wishes).map((i) => turnWish(i, seat)),

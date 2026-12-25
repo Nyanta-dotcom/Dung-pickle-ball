@@ -76,13 +76,27 @@ export const LEVELS: Level[] = [
   { name: 'Khó', about: 'Máy phản xạ nhanh, lên lưới chờ đập và luôn tìm chỗ trống.', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.6, lob: 0.1, net: 0.95, power: 0.6, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 8 },
 ];
 
+/** Một con trong máy gacha của Lộc. rate: phần trăm quay ra. foes: tác dụng lên cả đội bên kia, không thì lên người quay. speed, error: nhân với sức chạy và sai số. */
+export type Pull = { name: string; star: 3 | 4 | 5; rate: number; about: string; foes: boolean; speed: number; error: number };
+/** Con 5 sao không đổi chỉ số mà quay ngược thời gian. */
+export const PULLS: Pull[] = [
+  { name: 'Gà con', star: 3, rate: 20, about: 'chạy nhanh hơn một chút', foes: false, speed: 1.15, error: 1 },
+  { name: 'Mèo mướp', star: 3, rate: 20, about: 'đánh chuẩn hơn một chút', foes: false, speed: 1, error: 0.55 },
+  { name: 'Ốc sên', star: 3, rate: 20, about: 'chạy chậm lại một chút', foes: true, speed: 0.86, error: 1 },
+  { name: 'Cáo lửa', star: 4, rate: 15, about: 'chạy nhanh và đánh chuẩn hơn nhiều', foes: false, speed: 1.28, error: 0.3 },
+  { name: 'Cú tuyết', star: 4, rate: 15, about: 'chạy chậm và đánh lệch nhiều', foes: true, speed: 0.75, error: 1.7 },
+  { name: 'Rimuru', star: 5, rate: 10, about: 'quay ngược thời gian về đầu pha', foes: false, speed: 1, error: 1 },
+];
+export const PITY = 4; // lần quay thứ mấy thì chắc chắn 5 sao, nếu các lần trước đều trượt
+const odds = (star: number) => `${star} sao (${PULLS.reduce((sum, p) => sum + (p.star === star ? p.rate : 0), 0)}%)`;
+
 export type Skill = 'gacha' | 'domain' | 'puzzle' | 'fog' | 'bark';
 /**
  * cool: giây hồi chiêu, càng mạnh thì càng lâu, chỉnh theo kết quả cho máy đấu máy.
- * scene: giây của cảnh ra chiêu, lúc đó cả sân đứng yên. close: máy quay ở gần người ra chiêu tới giây này, phần còn lại để người chơi nhìn lại sân. last: tác dụng bao nhiêu giây, chỉ tính lúc bóng đang đánh; riêng Trò chơi ngàn năm hết giờ giữa pha thì giữ tới hết pha.
+ * scene: giây của cảnh ra chiêu, lúc đó cả sân đứng yên. close: máy quay ở gần người ra chiêu tới giây này, phần còn lại để người chơi nhìn lại sân. last: tác dụng bao nhiêu giây, chỉ tính lúc bóng đang đánh; riêng Trò chơi ngàn năm và các con gacha hết giờ giữa pha thì giữ tới hết pha.
  */
 export const SKILLS: Record<Skill, { name: string; about: string; when: string; cool: number; scene: number; close: number; last: number }> = {
-  gacha: { name: 'Gacha ra Rimuru', about: 'Quay gacha trên điện thoại, dính Rimuru và quay ngược thời gian về đầu pha. Vừa mất điểm thì điểm đó được trả lại.', when: 'Dùng khi bóng đang đánh hoặc khi vừa mất điểm', cool: 90, scene: 3.4, close: 1.7, last: 0 },
+  gacha: { name: 'Gacha đến chết', about: `${odds(3)} giúp chút ít, ${odds(4)} giúp nhiều, ${odds(5)} là Rimuru: quay ngược thời gian, lấy lại điểm vừa mất. Trượt ${PITY - 1} lần thì lần sau chắc chắn 5 sao.`, when: 'Dùng khi bóng đang đánh hoặc khi vừa mất điểm', cool: 35, scene: 2.5, close: 1.9, last: 10 },
   domain: { name: 'Bành trướng lãnh địa', about: 'Kéo một đối thủ sang thế giới khác đấu tay đôi trong một pha. Trong đó họ chạy chậm và đánh kém chính xác.', when: 'Lãnh địa mở ở đầu pha tới', cool: 55, scene: 2.6, close: 1.85, last: 0 },
   puzzle: { name: 'Trò chơi ngàn năm', about: 'Đeo Trò chơi ngàn năm: chạy nhanh hơn và đánh chuẩn hơn nhiều, ít nhất tới hết pha.', when: '', cool: 60, scene: 2, close: 1.5, last: 10 },
   fog: { name: 'Sương mù', about: 'Sương mù phủ kín lưới. Đối thủ không thấy bóng cho tới khi bóng bay ra khỏi sương.', when: '', cool: 72, scene: 1.8, close: 1.1, last: 8 },

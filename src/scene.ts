@@ -12,7 +12,7 @@ import { clamp, lerp, predictPath, sign, teamOf, type GameEvent, type Point, typ
 import { atHand, behindFog, blind, canHit, gapTo, inKitchen, landsIn, outside, type Intent, type Player } from './player.ts';
 import { createGovernor, LEVELS, START_LEVEL } from './quality.ts';
 import { serveAim, type Game } from './rules.ts';
-import { skillOf } from './skills.ts';
+import { rewinds, sceneTime, skillOf } from './skills.ts';
 import type { View } from './stroke.ts';
 
 const BALL_SCALE = 1.4; // vẽ bóng to hơn thật cho dễ nhìn, và càng xa máy quay càng to thêm
@@ -205,14 +205,14 @@ export async function createScene(canvas: HTMLCanvasElement) {
   let pathId = -1;
   let pathAt = 0; // clock lúc tính path
   let age = 0; // giây từ lúc tính path
-  /** Pha bóng đang chơi hoặc vừa xong, để tua ngược khi có người quay gacha. */
+  /** Pha bóng đang chơi hoặc vừa xong, để tua ngược khi có người quay ra Rimuru. */
   let tape: { ball: Vec; at: Point[] }[] = [];
   let last: Game['state'] = 'menu';
 
   /** Cảnh tua ngược: người và bóng đi giật lùi theo cuốn băng. */
   function rewound(g: Game): Game {
     const { timer, world: w } = g;
-    const gone = clamp((timer - (SKILLS.gacha.scene - REWIND.time - REWIND.rest)) / REWIND.time, 0, 1);
+    const gone = clamp((timer - (sceneTime(g) - REWIND.time - REWIND.rest)) / REWIND.time, 0, 1);
     const shot = tape[Math.floor((1 - gone) * (tape.length - 1))];
     if (!shot) return g;
     const still = { x: 0, y: 0, z: 0 };
@@ -322,7 +322,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
       if (g.state === 'rally' && last === 'serve') tape = [];
       if (g.state === 'rally' || g.state === 'point') tape.length < TAPE && tape.push({ ball: { ...g.world.ball.pos }, at: g.world.players.map((p) => ({ ...p.pos })) });
       if (g.state !== 'skill') last = g.state;
-      if (act === 'gacha' && !close) g = rewound(g);
+      if (rewinds(g) && !close) g = rewound(g);
       const next = auto ? govern(level, realDt) : level;
       if (next !== level) setLevel(next);
       const cast = g.state === 'menu' ? stage : g.cast;

@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { makeAi, stepAi } from './ai.ts';
-import { ARMED, BALL_R, C, CAST, CHARGE, COURT, FOG, LEVELS, ME, POINT, SKILLS, STEP, type Level } from './constants.ts';
+import { ARMED, BALL_R, C, CAST, CHARGE, COURT, FOG, LEVELS, ME, PITY, POINT, PULLS, SKILLS, STEP, type Level } from './constants.ts';
 import { netTop, solveShot, stepBall, teamOf, type Ball, type GameEvent, type Kind, type Point, type Vec } from './physics.ts';
-import { blind, makeIntent, planShot, runSpeed, stepPlayer, type Intent } from './player.ts';
+import { blind, makeIntent, petOf, planShot, runSpeed, stepPlayer, type Intent } from './player.ts';
 import { createGovernor, LEVELS as QUALITY } from './quality.ts';
 import { matchPoint, newGame, startMatch, think, tick, type Game } from './rules.ts';
+import { roll } from './skills.ts';
 
 const ball = (pos: Vec, vel: Vec): Ball => ({ pos: { ...pos }, vel: { ...vel } });
 /** Bay tới sự kiện đầu tiên. */
@@ -573,8 +574,10 @@ test('sủa: cả đội bên kia khựng lại, mất cú đang chuẩn bị; c
   expect(b.stun).toBeLessThanOrEqual(0);
 });
 
-test('gacha: vừa mất điểm thì được trả lại điểm và đánh lại pha đó, đang đánh thì về đầu pha', () => {
+test('gacha ra Rimuru: vừa mất điểm thì được trả lại điểm và đánh lại pha đó, đang đánh thì về đầu pha', () => {
   const g = ready([LOC, DUNG]);
+  const lucky = () => (g.missed[0] = PITY); // lần này chắc chắn ra Rimuru
+  lucky();
   Object.assign(g, { score: [3, 5], loser: 0 });
   concede(g, 1); // 4-5, đội mình vừa thắng thì không quay ngược được
   expect(call(g, 0)).toBe(false);
@@ -589,12 +592,14 @@ test('gacha: vừa mất điểm thì được trả lại điểm và đánh l�
   settle(g);
   expect(g).toMatchObject({ state: 'serve', score: [4, 6] });
   g.cool[0] = 0;
+  lucky();
   expect(call(g, 0)).toBe(true);
   expect(g).toMatchObject({ state: 'serve', score: [4, 5] });
   expect(g.world.server).toBe(server);
   Object.assign(g, { state: 'rally' });
   g.world.hits = 4;
   g.cool[0] = 0;
+  lucky();
   expect(call(g, 0)).toBe(true);
   expect(g).toMatchObject({ state: 'serve', score: [4, 5] });
   expect(g.world.hits).toBe(0);
@@ -609,9 +614,43 @@ test('gacha trong trận đôi: đánh lại đúng người giao, đúng ô', (
   const { server, taker, box } = g.world;
   const { right, score } = structuredClone({ right: g.right, score: g.score });
   concede(g, 0);
-  g.cool[0] = 0;
+  Object.assign(g, { cool: [0, 9, 9, 9], missed: [PITY, 0, 0, 0] });
   expect(call(g, 0)).toBe(true);
   expect(g).toMatchObject({ right, score, world: { server, taker, box } });
+});
+
+test('gacha: ra con nào theo đúng tỉ lệ, trượt mấy lần liền thì chắc chắn 5 sao', () => {
+  expect(PULLS.reduce((sum, p) => sum + p.rate, 0)).toBe(100);
+  const g = ready([LOC, DUNG]);
+  const seen = PULLS.map(() => 0);
+  let dry = 0;
+  for (let n = 0; n < 6000; n++) {
+    const first = g.missed[0] === 0;
+    const pull = roll(g, 0);
+    if (first) seen[pull]++; // chỉ đếm lần quay chưa được bảo hiểm
+    dry = PULLS[pull].star === 5 ? 0 : dry + 1;
+    expect(dry).toBeLessThan(PITY);
+  }
+  const all = seen.reduce((a, b) => a + b);
+  PULLS.forEach((p, i) => expect(Math.abs((100 * seen[i]) / all - p.rate)).toBeLessThan(4));
+});
+
+test('gacha ra 3, 4 sao: tác dụng lên đúng đội, pha bóng đánh tiếp như cũ', () => {
+  for (const [pull, { star, foes, speed }] of PULLS.entries()) {
+    if (star === 5) continue;
+    const g = ready([LOC, DUNG, PHU, SIX], 'rally');
+    const before = g.world.players.map(runSpeed);
+    g.world.hits = 4;
+    g.act = { by: 0, foe: 1, back: 'rally', timer: 2, pull };
+    g.state = 'skill';
+    while (g.act) tick(g, makeIntent(0));
+    expect(g).toMatchObject({ state: 'rally', timer: 2, world: { hits: 4 } });
+    g.world.players.forEach((p, i) => {
+      const hit = foes ? teamOf(i) === 1 : i === 0;
+      expect(petOf(p)).toBe(hit ? PULLS[pull] : null);
+      expect(runSpeed(p)).toBeCloseTo(before[i] * (hit ? speed : 1));
+    });
+  }
 });
 
 test('lãnh địa: bấm sớm thì chờ đầu pha, bắt đúng người đang ngắm, hai người kia ra ngoài, hết một pha thì tan', () => {

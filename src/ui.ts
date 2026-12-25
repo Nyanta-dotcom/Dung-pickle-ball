@@ -1,5 +1,6 @@
 import GUI from 'three/addons/libs/lil-gui.module.min.js';
-import { C, CAST, CHARGE, LEVELS, ME, SKILLS, TAP } from './constants.ts';
+import { C, CAST, CHARGE, LEVELS, ME, PITY, PULLS, SKILLS, TAP } from './constants.ts';
+import { PET_ART } from './pets.ts';
 import { clamp, teamOf, type Flaw } from './physics.ts';
 import type { Room, Terms } from './net.ts';
 import { HOST } from './online.ts';
@@ -37,11 +38,19 @@ function nameOf(g: Game, i: number) {
 /** Tên một đội: hai người thì nối lại. */
 const teamName = (g: Game, side: number) => g.cast.map((_, i) => i).filter((i) => i % 2 === side).map((i) => nameOf(g, i)).join(' & ');
 
+const REVEAL = 0.95; // giây trong cảnh quay gacha, lúc thẻ lật ra; khớp với các con số ở #gacha trong index.html
+/** Con vừa quay ra làm gì, nhìn từ phía mình. */
+const effect = (g: Game, { by, pull }: NonNullable<Game['act']>) => {
+  const { foes, about } = PULLS[pull];
+  const team = g.cast.length > 2 ? 'đội bạn' : 'bạn';
+  return `${foes ? (teamOf(by) ? team : 'bên kia') : ''} ${about}`.trim();
+};
+
 /** Skill vừa ra làm gì. */
-function deed(g: Game, { by, foe }: NonNullable<Game['act']>) {
+function deed(g: Game, { by, foe, pull }: NonNullable<Game['act']>) {
   switch (skillOf(g, by)) {
     case 'gacha':
-      return 'dính Rimuru, quay ngược thời gian về đầu pha';
+      return g.timer < REVEAL ? 'đang quay gacha' : `quay ra ${PULLS[pull].name} ${PULLS[pull].star} sao: ${effect(g, g.act!)}`;
     case 'domain':
       return `kéo ${foe ? nameOf(g, foe) : 'bạn'} sang thế giới khác`;
     case 'puzzle':
@@ -105,7 +114,8 @@ function drawSkill(g: Game, show: boolean) {
   const ready = !wait && canCast(g, 0);
   setText('skill-name', name);
   const note = left ? `còn ${Math.ceil(left)} giây` : wait ? `hồi ${Math.ceil(wait)} giây` : g.armed[0] ? 'chờ đầu pha tới' : 'sẵn sàng';
-  setText('skill-note', performance.now() < refused && !ready && !wait ? when : note);
+  const luck = skill !== 'gacha' ? '' : g.missed[0] === PITY - 1 ? ', lần này chắc 5 sao' : `, bảo hiểm ${g.missed[0]}/${PITY - 1}`;
+  setText('skill-note', performance.now() < refused && !ready && !wait ? when : note + luck);
   $('skill').dataset.mode = left ? 'on' : wait ? 'wait' : g.armed[0] ? 'armed' : ready ? 'ready' : 'idle';
   $('skill').style.setProperty('--k', (left ? left / last : 1 - wait / cool).toFixed(3));
 }
@@ -138,6 +148,14 @@ export function drawUi(g: Game, paused: boolean, out: boolean, aimX: number, not
     const skill = skillOf(g, g.act.by);
     setText('cast-name', SKILLS[skill].name);
     $('cast').dataset.skill = skill;
+    const pull = PULLS[g.act.pull];
+    if (pull) {
+      $('cast').dataset.star = String(pull.star);
+      setText('pull-rank', ['R', 'SR', 'SSR'][pull.star - 3]);
+      setText('pull-name', pull.name);
+      setText('pull-about', effect(g, g.act));
+      $('pull-art').setAttribute('href', PET_ART[g.act.pull]);
+    }
   }
   $('hud').hidden = menu;
   setText('mine', String(g.score[0]));
@@ -450,9 +468,11 @@ export function debugPanel() {
   }
   const skills = gui.addFolder('Hồi chiêu (giây)');
   for (const { short, skill } of CAST) skills.add(SKILLS[skill], 'cool', 0, 120, 1).name(`${short}: ${SKILLS[skill].name}`);
+  const odds = gui.addFolder('Gacha: cơ hội ra');
+  for (const pull of PULLS) odds.add(pull, 'rate', 0, 100, 1).name(`${pull.name}, ${pull.star} sao`);
   const copy = {
     async run() {
-      const text = JSON.stringify({ C, LEVELS, SKILLS }, null, 2);
+      const text = JSON.stringify({ C, LEVELS, SKILLS, PULLS }, null, 2);
       try {
         await navigator.clipboard.writeText(text);
         button.name('Đã sao chép');

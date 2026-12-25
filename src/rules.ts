@@ -2,7 +2,7 @@ import { claim, makeAi, stepAi, type Ai } from './ai.ts';
 import { BALL_R, C, COURT, HOME, LEVELS, ME, POINT, SERVE, SKILLS, SLIDE, STEP, WIN, type Level } from './constants.ts';
 import { clamp, inCourt, lerp, other, sign, stepBall, teamOf, type GameEvent, type Point, type Side } from './physics.ts';
 import { inKitchen, landsIn, makeIntent, makePlayer, outside, paired, steer, stepPlayer, strike, type Duel, type Intent, type World } from './player.ts';
-import { affect, canCast, passTime, skillOf, targetOf, wantsSkill } from './skills.ts';
+import { affect, canCast, passTime, rewinds, roll, sceneTime, skillOf, targetOf, wantsSkill } from './skills.ts';
 
 /** skill: cảnh ra chiêu, cả sân đứng yên rồi tiếp tục như cũ. */
 export type State = 'menu' | 'skill' | 'serve' | 'rally' | 'point' | 'win' | 'lose';
@@ -29,7 +29,8 @@ export type Game = {
   cool: number[]; // giây hồi chiêu còn lại của từng người
   called: boolean[]; // phím skill của từng người ở bước trước
   armed: boolean[]; // đã bấm, chờ tới lúc ra chiêu được
-  act: { by: number; foe: number; back: State; timer: number } | null; // ai đang ra chiêu, nhắm vào ai, xong thì về đâu
+  missed: number[]; // từng người đã quay gacha trượt 5 sao mấy lần liền
+  act: { by: number; foe: number; back: State; timer: number; pull: number } | null; // ai đang ra chiêu, nhắm vào ai, xong thì về đâu, quay ra con nào (-1: không phải gacha)
   now: Round | null; // đầu pha đang chơi
   was: Round | null; // đầu pha trước
   clock: number; // số bước đã chạy, không về 0 khi sang trận mới
@@ -51,7 +52,7 @@ export function newGame(seed: number): Game {
     players: [], lastHit: 1, hitter: 1, taker: 0, hitId: 0, hits: 0, bounces: 0, server: 1, box: -1, live: false, fog: [0, 0], duel: null, seed,
   };
   const g: Game = {
-    state: 'menu', timer: 0, clock: 0, world, ais: [], cast: [], level: LEVELS[1], skills: true, cool: [], called: [], armed: [], act: null, now: null, was: null,
+    state: 'menu', timer: 0, clock: 0, world, ais: [], cast: [], level: LEVELS[1], skills: true, cool: [], called: [], armed: [], missed: [], act: null, now: null, was: null,
     right: [0, 1], score: [0, 0], toss: 0, force: 0, fresh: true, stats: [], slide: [], loser: 1, by: 1, reason: 'out',
   };
   startMatch(g, [ME, 0]);
@@ -65,6 +66,7 @@ export function startMatch(g: Game, cast: number[]) {
   g.cool = cast.map((_, i) => SKILLS[skillOf(g, i)].cool / 2);
   g.called = cast.map(() => false);
   g.armed = cast.map(() => false);
+  g.missed = cast.map(() => 0);
   g.act = g.now = g.was = null;
   g.ais = cast.map((_, i) => makeAi(teamOf(i)));
   g.stats = cast.map(noStats);
@@ -141,21 +143,21 @@ function callSkills(g: Game, intents: Intent[]) {
     if (!g.armed[i] || !canCast(g, i)) return;
     g.armed[i] = false;
     g.cool[i] = SKILLS[skillOf(g, i)].cool;
-    g.act = { by: i, foe: targetOf(g, i, aim.x), back: g.state, timer: g.timer };
+    g.act = { by: i, foe: targetOf(g, i, aim.x), back: g.state, timer: g.timer, pull: skillOf(g, i) === 'gacha' ? roll(g, i) : -1 };
     enter(g, 'skill');
   });
 }
 
 /** Cảnh ra chiêu vừa xong. */
-function release(g: Game, { by, foe, back, timer }: NonNullable<Game['act']>) {
+function release(g: Game, { by, foe, back, timer, pull }: NonNullable<Game['act']>) {
+  const undo = rewinds(g);
   g.act = null;
-  const skill = skillOf(g, by);
-  if (skill === 'gacha') return replay(g, (back === 'serve' ? g.was : g.now)!);
-  if (skill === 'domain') {
+  if (undo) return replay(g, (back === 'serve' ? g.was : g.now)!);
+  if (skillOf(g, by) === 'domain') {
     const pair: Duel['pair'] = teamOf(by) === 0 ? [by, foe] : [foe, by];
     return replay(g, { ...g.now!, duel: { pair, foe } }, g.was);
   }
-  affect(g, by);
+  affect(g, by, pull);
   enter(g, back);
   g.timer = timer;
 }
@@ -253,7 +255,7 @@ export function tick(g: Game, mine: Intent, rest?: Intent[]): GameEvent[] {
   rest ??= g.cast.slice(1).map((_, k) => think(g, k + 1));
   g.timer += STEP;
   if (g.act) {
-    if (g.timer >= SKILLS[skillOf(g, g.act.by)].scene) release(g, g.act);
+    if (g.timer >= sceneTime(g)) release(g, g.act);
     return events;
   }
   passTime(g);

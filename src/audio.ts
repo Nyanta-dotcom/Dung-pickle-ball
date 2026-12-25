@@ -11,7 +11,7 @@ export function createAudio() {
   let master: GainNode;
   let room: ConvolverNode;
   let muted = false;
-  let bank: { hit: AudioBuffer[][]; bounce: AudioBuffer[][]; net: AudioBuffer[]; point: AudioBuffer[]; step: AudioBuffer[]; skill: Partial<Record<Skill, AudioBuffer[]>>; groan: AudioBuffer[]; cheer: AudioBuffer[]; clap: AudioBuffer[] };
+  let bank: { hit: AudioBuffer[][]; bounce: AudioBuffer[][]; net: AudioBuffer[]; point: AudioBuffer[]; step: AudioBuffer[]; skill: Record<string, AudioBuffer[]>; groan: AudioBuffer[]; cheer: AudioBuffer[]; clap: AudioBuffer[] };
 
   /** Trình duyệt chỉ cho phát tiếng sau lần nhấn đầu tiên. */
   function start() {
@@ -53,7 +53,7 @@ export function createAudio() {
       clap: [],
     };
     // Các mẫu dài dựng dần ở nền để lần nhấn đầu không bị khựng.
-    const cries: [Skill, typeof omen][] = [['puzzle', omen], ['domain', crow], ['gacha', gacha], ['fog', mist], ['bark', bark]];
+    const cries: [string, typeof omen][] = [['puzzle', omen], ['domain', crow], ...[3, 4, 5].map((star): [string, typeof omen] => [`gacha${star}`, (r) => gacha(r, star)]), ['fog', mist], ['bark', bark]];
     const slow = [
       ...cries.map(([skill, make]) => () => (bank.skill[skill] = takes(1, () => make(r))).length),
       () => bank.groan.push(wrap(voices(r, 1.2, 8, -1))),
@@ -123,8 +123,9 @@ export function createAudio() {
     onStep(side: number, x: number) {
       if (ctx) play(bank.step, side ? 0.16 : 0.34, x, 0.04);
     },
-    onSkill(skill: Skill) {
-      if (ctx) play(bank.skill[skill] ?? [], 1, 0, 0.3);
+    /** star: gacha ra mấy sao. */
+    onSkill(skill: Skill, star?: number) {
+      if (ctx) play(bank.skill[skill + (star ?? '')] ?? [], 1, 0, 0.3);
     },
     onPoint(won: boolean) {
       if (!ctx) return;

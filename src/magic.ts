@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { canvasTexture } from './arena.ts';
-import { COURT, FOG, SKILLS } from './constants.ts';
+import { COURT, FOG, PULLS, SKILLS } from './constants.ts';
+import { PET_ART } from './pets.ts';
 import { clamp, lerp, teamOf, type Point } from './physics.ts';
+import { petOf } from './player.ts';
 import type { Game } from './rules.ts';
 import { skillOf } from './skills.ts';
 
@@ -285,6 +287,14 @@ export function createMagic(scene: THREE.Scene) {
     return s;
   });
 
+  // --- Con gacha đang có tác dụng thì bay theo người đó ---
+  const looks = PET_ART.map((uri) => {
+    const map = new THREE.TextureLoader().load(uri);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  });
+  const pets = Array.from({ length: 4 }, () => put(new THREE.Sprite(new THREE.SpriteMaterial({ map: looks[0], transparent: true, depthWrite: false })), 5));
+
   let time = 0;
   const toward = (v: number, goal: number, step: number) => (v < goal ? Math.min(goal, v + step) : Math.max(goal, v - step));
 
@@ -338,15 +348,29 @@ export function createMagic(scene: THREE.Scene) {
 
       auras.forEach((a, i) => {
         const p = w.players[i];
-        const gold = !!p && (p.buff > 0 || (skill === 'puzzle' && act!.by === i && g.timer > 0.9));
-        a.visible = playing && !!p && (gold || p.nerf);
+        const pet = p && petOf(p);
+        const gold = !!p && (p.buff > 0 || pet?.foes === false || (skill === 'puzzle' && act!.by === i && g.timer > 0.9));
+        a.visible = playing && !!p && (gold || p.nerf || !!pet);
         if (!a.visible) return;
         a.position.set(at[i].x, 0, at[i].z);
         a.rotation.y = time * 1.7;
         a.scale.set(1, gold ? 1 + Math.sin(time * 11) * 0.06 : 0.42, 1);
         a.material.map!.offset.x = time * 0.12;
-        const fade = gold && p.buff > 0 ? clamp(p.buff / 1.5, 0.15, 1) : 1; // sắp hết thì nhạt dần
+        const left = Math.max(p.buff, p.petLeft);
+        const fade = left && !p.nerf ? clamp(left / 1.5, 0.15, 1) : 1; // sắp hết thì nhạt dần
         a.material.color.copy(gold ? GOLD : VIOLET).multiplyScalar(fade * (0.75 + Math.sin(time * 17) * 0.12));
+      });
+
+      pets.forEach((s, i) => {
+        const p = w.players[i];
+        s.visible = playing && !!p && p.petLeft > 0;
+        if (!s.visible) return;
+        s.material.map = looks[p.pet];
+        s.material.opacity = clamp(p.petLeft, 0.5, 1);
+        // Bay cạnh người, bên gần thì thấp ngang hông để không che mắt người chơi.
+        const near = teamOf(i) === 0;
+        s.position.set(at[i].x - 0.85, (near ? 0.95 : 1.6) + Math.sin(time * 4) * 0.07, at[i].z);
+        s.scale.setScalar((near ? 0.5 : 0.7) * (PULLS[p.pet].star === 4 ? 1.25 : 1));
       });
 
       waves.forEach((r, i) => {

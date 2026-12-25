@@ -223,9 +223,9 @@ export function bark(r: Random) {
   return finish(out, 0.8, 2);
 }
 
-/** Quay gacha: lách cách lên dần, nổ sáng ở giây 0,95, rồi tua ngược vù vù ở giây 1,8. */
-export function gacha(r: Random) {
-  const out = buffer(3.3);
+/** Quay gacha: lách cách lên dần, nổ sáng ở giây 0,95. Sao càng cao chuông càng dài; 5 sao thì tua ngược vù vù từ giây 1,95. */
+export function gacha(r: Random, star: number) {
+  const out = buffer(star === 5 ? 3.5 : 2.4);
   const add = (part: Float32Array, at: number, gain: number) => {
     const from = Math.floor(at * RATE);
     for (let i = 0; i < part.length && from + i < out.length; i++) out[from + i] += part[i] * gain;
@@ -236,14 +236,15 @@ export function gacha(r: Random) {
     ring(tick, [[f, 1, 0.03], [f * 2.7, 0.5, 0.015]], 0.001, r);
     add(tick, 0.04 + i * 0.095, 0.4 + i * 0.05);
   }
-  [784, 988, 1175, 1568, 1976].forEach((f, i) => {
+  [784, 988, 1175, 1568, 1976].slice(0, [2, 4, 5][star - 3]).forEach((f, i) => {
     const bell = buffer(0.9);
     ring(bell, [[f, 1, 0.3], [f * 2, 0.5, 0.2], [f * 3.01, 0.2, 0.1]], 0.002, r);
     add(bell, 0.95 + i * 0.065, 0.8);
   });
+  if (star < 5) return finish(out, 0.3, 0.7 + star * 0.06);
   // Cuốn băng tua ngược: tiếng rít trượt xuống, phập phồng nhanh.
   let phase = 0;
-  const from = Math.floor(1.75 * RATE);
+  const from = Math.floor(1.95 * RATE);
   for (let i = from; i < out.length; i++) {
     const t = (i - from) / (out.length - from);
     phase += (2 * Math.PI * (1500 - 1150 * t + Math.sin(t * 90) * 160)) / RATE;

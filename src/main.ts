@@ -1,5 +1,5 @@
 import { createAudio } from './audio.ts';
-import { LEVELS, MAX_DELTA, ME, STEP } from './constants.ts';
+import { LEVELS, MAX_DELTA, ME, PULLS, STEP } from './constants.ts';
 import { createInput } from './input.ts';
 import { createNet, type Room, type Terms } from './net.ts';
 import { createGuest, createRemote, hostWishes, isNews, snapshot, type Remote } from './online.ts';
@@ -175,7 +175,7 @@ function announce(g: Game) {
   const resumed = told === 'skill';
   told = state;
   if (state === 'point' && !resumed) audio.onPoint(loser === 1);
-  if (g.act) audio.onSkill(skillOf(g, g.act.by));
+  if (g.act) audio.onSkill(skillOf(g, g.act.by), PULLS[g.act.pull]?.star);
   if (state === 'win' || state === 'lose') audio.onEnd(state === 'win');
 }
 function react(events: GameEvent[], seen = game) {

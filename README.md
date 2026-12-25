@@ -115,8 +115,8 @@ Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân
 | Chữ cạnh nhân vật sau cú đánh | Lý do chính khiến cú đó kém chính xác |
 | Chấm vàng trên bảng điểm | Bên đang giao bóng |
 | Ô có chữ E bên trái màn hình | Skill của bạn: đang hồi còn mấy giây, dùng được, hoặc đang có tác dụng |
-| Hào quang vàng quanh người | Đang được Trò chơi ngàn năm tăng sức |
-| Hào quang tím quanh người | Đang bị lãnh địa làm yếu đi |
+| Hào quang vàng quanh người | Đang được Trò chơi ngàn năm hoặc con gacha tăng sức |
+| Hào quang tím quanh người | Đang bị lãnh địa hoặc con gacha làm yếu đi |
 | Dấu ! trên đầu | Đang bị sủa cho đứng khựng |
 
 ## Luật
@@ -187,20 +187,38 @@ Năm nhân vật có chỉ số y như nhau. Mỗi người có một skill riê
 | Nhân vật | Chú thích trong game | Skill | Tác dụng | Hồi chiêu |
 | --- | --- | --- | --- | --- |
 | **Phú Bình Định** | Gáy to, đánh gà | Bành trướng lãnh địa | Kéo một đối thủ sang thế giới khác đấu tay đôi trong một pha. Trong đó họ chạy chậm còn 68% và sai số gấp 1,9 lần | 55 giây |
-| **Lộc Vua Gacha** | Gacha đến chết | Gacha ra Rimuru | Bấm điện thoại quay gacha, dính Rimuru và quay ngược thời gian về đầu pha. Vừa mất điểm thì điểm đó được trả lại | 90 giây |
+| **Lộc Vua Gacha** | Gacha đến chết | Gacha đến chết | Bấm điện thoại quay ngẫu nhiên một con 3, 4 hoặc 5 sao, sao càng cao càng mạnh. Xem [các con trong máy gacha](#các-con-trong-máy-gacha) | 35 giây |
 | **Six Cau** (trùm thịt chó) | Tâm theo thánh, mồm theo chó | Mồm theo chó | Sủa một tràng, cả đội bên kia đứng khựng 0,6 giây và mất cú đang chuẩn bị | 40 giây |
 | **ThinCao** (ThinOSU) | Tôi cằm nhọn 1 mình | Sương mù | Sương phủ kín lưới 8 giây. Đối thủ không thấy bóng cho tới khi bóng bay ra khỏi sương | 72 giây |
 | **dungGay** | Chủ nhân Trò chơi ngàn năm | Trò chơi ngàn năm | Chạy nhanh hơn 35% và gần như không đánh lệch trong 10 giây. Hết giờ giữa pha thì còn giữ tới hết pha | 60 giây |
 
 | | |
 | --- | --- |
-| ![Bành trướng lãnh địa](anh/skill-lanh-dia.jpg) | ![Gacha ra Rimuru](anh/skill-gacha.jpg) |
+| ![Bành trướng lãnh địa](anh/skill-lanh-dia.jpg) | ![Quay gacha ra Rimuru](anh/skill-gacha.jpg) |
 | ![Mồm theo chó](anh/skill-sua.jpg) | ![Sương mù](anh/skill-suong-mu.jpg) |
 | ![Trò chơi ngàn năm](anh/skill-ngan-nam.jpg) | ![Trong lãnh địa](anh/trong-lanh-dia.jpg) |
 
+### Các con trong máy gacha
+
+| | Con | Sao | Cơ hội | Tác dụng |
+| --- | --- | --- | --- | --- |
+| <img src="src/assets/gacha/ga-con.svg" width="56" alt=""> | Gà con | 3 sao | 20% | Lộc chạy nhanh hơn 15% |
+| <img src="src/assets/gacha/meo-muop.svg" width="56" alt=""> | Mèo mướp | 3 sao | 20% | Lộc đánh chuẩn hơn, sai số còn 55% |
+| <img src="src/assets/gacha/oc-sen.svg" width="56" alt=""> | Ốc sên | 3 sao | 20% | Cả đội bên kia chạy chậm còn 86% |
+| <img src="src/assets/gacha/cao-lua.svg" width="56" alt=""> | Cáo lửa | 4 sao | 15% | Lộc chạy nhanh hơn 28%, sai số còn 30% |
+| <img src="src/assets/gacha/cu-tuyet.svg" width="56" alt=""> | Cú tuyết | 4 sao | 15% | Cả đội bên kia chạy chậm còn 75%, sai số gấp 1,7 lần |
+| <img src="src/assets/gacha/rimuru.svg" width="56" alt=""> | Rimuru | 5 sao | 10% | Quay ngược thời gian về đầu pha. Vừa mất điểm thì điểm đó được trả lại |
+
+- **Bảo hiểm:** trượt 5 sao ba lần liền thì lần thứ tư chắc chắn ra Rimuru. Ô skill hiện đã trượt mấy lần. Tính cả bảo hiểm thì trung bình khoảng 3,4 lần quay ra một Rimuru.
+- **Ánh sáng quanh điện thoại** báo trước số sao ngay trước khi thẻ lật: xanh là 3 sao, tím là 4 sao, vàng là 5 sao.
+- Con 3 sao và 4 sao có tác dụng 10 giây, tính lúc bóng đang đánh. Hết giờ giữa pha thì còn giữ tới hết pha. Con đó bay cạnh người đang chịu tác dụng.
+- Quay ra con mới khi con cũ còn tác dụng lên cùng một người thì con mới thay con cũ.
+
+![Cáo lửa bay theo Lộc](anh/gacha-cao-lua.jpg)
+
 **Khi nào dùng được**
 - **Lãnh địa** mở ở đầu pha. Bấm giữa pha thì game giữ lệnh, tới pha sau mới mở. Ở 2v2, rê dấu ngắm về phía đối thủ nào thì bắt người đó. Trong lúc đấu tay đôi, hai người còn lại đứng ngoài.
-- **Gacha** dùng khi bóng đang đánh thì đánh lại pha đó, dùng khi vừa mất điểm thì lấy lại điểm đó. Dùng được cho tới khi pha sau bắt đầu.
+- **Gacha** quay được khi bóng đang đánh, hoặc khi vừa mất điểm cho tới lúc pha sau bắt đầu. Ra Rimuru khi đang đánh thì đánh lại pha đó, ra khi vừa mất điểm thì lấy lại điểm.
 - **Mồm theo chó** chỉ dùng được khi bóng đang đánh. Hợp nhất là lúc bóng đang bay sang sân bên kia.
 - **Sương mù** và **Trò chơi ngàn năm** dùng lúc nào cũng được. Thời gian tác dụng chỉ trôi khi bóng đang đánh.
 
@@ -242,7 +260,7 @@ Tỉ lệ thắng từng pha ở 1v1 khi tắt skill, đo bằng người chơi 
 - **Đừng lúc nào cũng giữ hết lực.** Lối chơi đó thua máy mức Khó.
 - **2v2: giữ nửa sân của mình.** Vòng xanh dương nhạt là bóng của đồng đội, cứ lo về chỗ.
 - **Đổi góc liên tục.** Máy từ mức Vừa trở lên nhớ nếu bạn cứ đánh sâu vào góc, rồi đón trước.
-- **Để dành skill cho điểm quan trọng.** Gacha giữ tới lúc bên kia sắp thắng là đáng giá nhất.
+- **Để dành skill cho điểm quan trọng.** Khi ô skill của Lộc báo lần này chắc 5 sao thì giữ lại, chờ mất một điểm đáng giá rồi hãy quay.
 - **Gặp sương mù thì lùi về giữa sân.** Bóng ló ra khỏi sương vẫn còn đủ thời gian để đỡ.
 - **Dừng hẳn trước vạch kitchen rồi mới vô-lê.** Nhân vật có đà, buông phím vẫn trượt thêm một đoạn.
 
@@ -319,7 +337,8 @@ src/
   characters.ts   nhân vật, vợt, quần áo
   stroke.ts       tư thế và động tác vung vợt
   effects.ts      vệt bóng, tia lửa, vòng nảy
-  magic.ts        cảnh của skill: lãnh địa, sương mù, hào quang
+  magic.ts        cảnh của skill: lãnh địa, sương mù, hào quang, con gacha
+  pets.ts         hình các con gacha
   quality.ts      tự chọn mức đồ họa theo độ mượt
   audio.ts        phát tiếng đúng lúc
   synth.ts        tạo mọi âm thanh bằng code
@@ -377,15 +396,15 @@ stateDiagram-v2
 
 **Máy.** Chờ hết thời gian phản xạ, đoán đường bóng, chọn chỗ đón, chọn cú rồi bấm nút. Các mức khó chỉ khác nhau ở các con số trong `LEVELS`. Ở 2v2, hai người cùng đội chia bóng theo ai tới chỗ đón dễ hơn (`claim` trong `ai.ts`).
 
-**Skill.** Mỗi skill là một dòng số trong `SKILLS`. Ra chiêu thì trận sang trạng thái `skill`, cả sân đứng yên cho tới hết cảnh. Gacha giữ lại tỉ số và người giao của pha đang đánh lẫn pha vừa xong để dựng lại đúng pha đó; đoạn tua ngược trên màn hình là phát lại vị trí đã ghi.
+**Skill.** Mỗi skill là một dòng số trong `SKILLS`. Ra chiêu thì trận sang trạng thái `skill`, cả sân đứng yên cho tới hết cảnh. Các con gacha là các dòng số trong `PULLS`, quay bằng hàm ngẫu nhiên có seed nên hai máy online ra cùng một con. Rimuru cần dựng lại pha bóng, nên game giữ lại tỉ số và người giao của pha đang đánh lẫn pha vừa xong để dựng lại đúng pha đó; đoạn tua ngược trên màn hình là phát lại vị trí đã ghi.
 
 **Online.** Trình duyệt của chủ phòng chạy trận thật. Khách gửi `Intent` lên và nhận trạng thái trận về 30 lần mỗi giây. Vì mô phỏng lặp lại được, máy khách chạy tiếp từ trạng thái vừa nhận tới hiện tại bằng đúng bộ luật đó, nên khách bấm là thấy nhân vật mình chạy và đánh ngay dù mạng trễ. Cú đánh của người khác thì phải chờ tin mới biết, nên máy khách vẽ họ trễ đúng bằng độ trễ mạng, và cho bóng chạy chậm lại một chút khi bay về phía họ, nhanh lên một chút khi bay về phía mình. Nhờ vậy bóng không nhảy chỗ. Người chơi nào cũng thấy mình ở nửa sân gần: `seenFrom` trong `online.ts` xoay trận theo chỗ ngồi.
 
 ## Chỉnh số
 
-Thêm `?debug` vào cuối địa chỉ để mở bảng chỉnh trực tiếp khi đang chơi, ví dụ https://dung-pickle-ball.vercel.app/?debug. Bảng có vật lý bóng, cú đánh, sai số, di chuyển, từng mức khó và thời gian hồi của từng skill.
+Thêm `?debug` vào cuối địa chỉ để mở bảng chỉnh trực tiếp khi đang chơi, ví dụ https://dung-pickle-ball.vercel.app/?debug. Bảng có vật lý bóng, cú đánh, sai số, di chuyển, từng mức khó, thời gian hồi của từng skill và cơ hội ra của từng con gacha.
 
-Các số chỉnh ở đây mất khi tải lại trang. Muốn giữ thì bấm **Sao chép các số hiện tại**, sửa vào `C`, `LEVELS` và `SKILLS` trong `src/constants.ts`, rồi chạy `npm test`.
+Các số chỉnh ở đây mất khi tải lại trang. Muốn giữ thì bấm **Sao chép các số hiện tại**, sửa vào `C`, `LEVELS`, `SKILLS` và `PULLS` trong `src/constants.ts`, rồi chạy `npm test`.
 
 Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho cả bạn lẫn máy, còn `LEVELS` chỉ áp dụng cho người do máy điều khiển:
 
@@ -398,8 +417,10 @@ Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho
 | `C.popup` | 2 m/s | Bị ép thì bóng bổng hơn |
 | `LEVELS[…].reaction` | 0,19 tới 0,34 giây | Đối thủ phản xạ chậm hơn |
 | `LEVELS[…].error` | 1,6 tới 3,2 | Đối thủ đánh lệch nhiều hơn |
-| `SKILLS.….cool` | 40 tới 90 giây | Skill hồi lâu hơn |
+| `SKILLS.….cool` | 35 tới 72 giây | Skill hồi lâu hơn |
 | `SKILLS.….last` | tùy skill | Tác dụng lâu hơn |
+| `PULLS[…].rate` | tổng là 100 | Con đó dễ ra hơn |
+| `PITY` | 4 | Lâu được bảo hiểm 5 sao hơn |
 | `BUFF`, `NERF` | tốc độ ×1,35 và ×0,68 | Trò chơi ngàn năm mạnh hơn, lãnh địa làm yếu ít hơn |
 | `WIN.score` | 11 | Trận dài hơn |
 
@@ -407,13 +428,13 @@ Chơi online thì mọi người phải dùng cùng một bộ số. Đổi số
 
 ## Kiểm thử
 
-`npm test` chạy 43 bài kiểm tra trong khoảng 20 giây:
+`npm test` chạy 45 bài kiểm tra trong khoảng 20 giây:
 
 - **Vật lý:** độ nảy đúng chuẩn, bóng không xuyên lưới, cú đánh rơi gần điểm ngắm.
 - **Điều khiển:** nhấn nhanh, giữ, chuột phải ra đúng cú; một lần bấm chỉ tính một cú.
 - **Luật:** giao bóng, hai lần nảy, kitchen, chạm vạch, điều kiện thắng.
 - **2v2:** thứ tự giao và đỡ, chia bóng, trận nào cũng kết thúc.
-- **Skill:** từng skill có đúng tác dụng, hồi xong mới dùng lại được, tắt thì không ai dùng được, gacha trả đúng điểm và người giao.
+- **Skill:** từng skill có đúng tác dụng, hồi xong mới dùng lại được, tắt thì không ai dùng được, gacha ra đúng tỉ lệ, đúng bảo hiểm, Rimuru trả đúng điểm và người giao.
 - **Online:** khách ở mọi chỗ đánh được khi mạng trễ 60 ms mỗi chiều, bóng không nhảy chỗ, hai bên khớp tỉ số, mạng khựng xong thì hết trễ, gói dữ liệu hỏng bị loại, chọn trùng nhân vật, đổi chỗ, rời phòng, khách ra chiêu thì hai bên vẫn khớp.
 - **Đồ họa:** tự hạ và nâng mức hình.
 - **Cân bằng:** cho máy đấu máy để chắc rằng mức khó hơn thật sự khó hơn, dink kiên nhẫn và đánh mạnh đúng lúc đều thắng được, còn lúc nào cũng đánh hết lực thì thua mức Khó.

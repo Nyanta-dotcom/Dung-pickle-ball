@@ -4,3 +4,4 @@ Thư mục `canh/` (bầu trời, sân trường, tòa nhà, cây, ghế đá v�
 `cong-cu/dung-may.py` dựng mây, `cong-cu/dung-canh.py` dựng cảnh, `cong-cu/dong-goi-canh.py` ghép thành ảnh webp và tệp glb. Tòa nhà mô phỏng theo ảnh chụp trên vnuk.udn.vn; phần sân là phỏng đoán.
 Âm thanh được tạo bằng code lúc chạy.
 Phông chữ tiêu đề `kanit-*.woff2`: Kanit Black Italic (https://github.com/cadsondemak/kanit), giấy phép SIL Open Font License 1.1.
+Hình các con gacha trong `gacha/` là SVG viết bằng code cho game này.

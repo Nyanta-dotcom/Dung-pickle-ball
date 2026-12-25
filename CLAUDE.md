@@ -31,13 +31,14 @@ Người trong trận đánh số 0-3: 0 là mình, 2 là đồng đội, 1 và 
 - `claim` trong `ai.ts` quyết bóng của ai trong đội: vòng vàng là của mình, vòng xanh nhạt (`MATE`) là của đồng đội. `separate` giữ hai người cùng đội không đứng chồng nhau.
 
 ## Skill (người dùng đặt ngày 25/12/2026)
-- Phú: Bành trướng lãnh địa. Lộc: Gacha ra Rimuru. ThinCao: Sương mù. dungGay: Trò chơi ngàn năm. Riêng "Mồm theo chó" của Six Cau là mình tự đặt vì người dùng chưa nêu. Skill mạnh thì hồi lâu; người chơi bật tắt được.
+- Phú: Bành trướng lãnh địa. Lộc: Gacha đến chết. ThinCao: Sương mù. dungGay: Trò chơi ngàn năm. Riêng "Mồm theo chó" của Six Cau là mình tự đặt vì người dùng chưa nêu. Skill mạnh thì hồi lâu; người chơi bật tắt được.
 - `skills.ts`: khi nào dùng được, tác dụng lên người và sân, hồi chiêu. `rules.ts`: ra chiêu (`callSkills`), hết cảnh (`release`), dựng lại pha bóng. `magic.ts` và `#cast` trong `index.html`: hình. Luật không biết gì về hình.
 - Ra chiêu thì trận sang trạng thái `skill`, mọi thứ đứng yên `SKILLS[…].scene` giây rồi về trạng thái cũ (`act.back`). Bấm lúc chưa dùng được thì giữ lệnh trong `armed`.
 - Lãnh địa: `World.duel` ghi hai người đang đấu, người khác là `outside` nên đứng ngoài, không đánh và không ra chiêu được. Tan sau một pha.
-- Gacha: `now` và `was` là tỉ số, người giao, ô đứng của pha đang đánh và pha vừa xong, `replay` dựng lại từ đó. Đoạn tua ngược là `scene.ts` phát lại vị trí đã ghi, không phải mô phỏng lùi.
+- Gacha (người dùng yêu cầu 3, 4, 5 sao ngẫu nhiên; các con ngoài Rimuru, tỉ lệ và bảo hiểm là mình gợi ý): `PULLS` là bảng số, `roll` quay lúc ra chiêu và ghi vào `act.pull`, `missed` đếm số lần trượt để bảo hiểm. Con 3, 4 sao bám người bằng `pet`, `petLeft`; 5 sao (`rewinds`) thì cảnh dài thêm đoạn tua ngược. Thêm con mới thì thêm một dòng `PULLS`, một tệp svg và một dòng trong `pets.ts`, cùng thứ tự. Mốc giờ của thẻ nằm ở `#gacha` trong `index.html`, `REVEAL` trong `ui.ts` và `gacha` trong `synth.ts`, phải khớp nhau.
+- Rimuru: `now` và `was` là tỉ số, người giao, ô đứng của pha đang đánh và pha vừa xong, `replay` dựng lại từ đó. Đoạn tua ngược là `scene.ts` phát lại vị trí đã ghi, không phải mô phỏng lùi.
 - Sương mù: `World.fog[bên]` là giây còn bị che của bên đó; `blind` cho máy, `scene.ts` ẩn bóng cho người.
-- Thêm skill hay đổi số thì chạy lại máy đấu máy ở mức Vừa và Khó. Đo ngày 25/12/2026, phần điểm giành được khi gặp bốn nhân vật kia ở 1v1 (Vừa, Khó) và ở 2v2 (Vừa, Khó): Phú 47, 52, 56, 51; Lộc 49, 49, 56, 50; Six Cau 49, 52, 52, 49; ThinCao 46, 48, 51, 55; dungGay 55, 53, 48, 45.
+- Thêm skill hay đổi số thì chạy lại máy đấu máy ở mức Vừa và Khó. Đo ngày 25/12/2026, phần điểm giành được khi gặp bốn nhân vật kia ở 1v1 (Vừa, Khó) và ở 2v2 (Vừa, Khó): Phú 47, 52, 56, 51; Lộc 49, 48, 52, 50; Six Cau 49, 52, 52, 49; ThinCao 46, 48, 51, 55; dungGay 55, 53, 48, 45.
 
 ## Chơi online
 - Máy chủ phòng chạy trận thật. Khách gửi `Intent` theo từng bước, nhận trạng thái 30 lần/giây rồi chạy lại những bước chưa được xác nhận bằng chính `tick`. Vì vậy mọi thứ trong `Shared` phải là JSON thường (không `Infinity`, không hàm), và luật không được dùng gì ngoài state và `random(w)`.
