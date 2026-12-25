@@ -394,26 +394,25 @@ def join(*parts):
     return dict(v=np.concatenate(v), tri=np.concatenate(tri))
 
 
-def curtain_hair(body, joints):
-    """Tóc rẽ ngôi giữa, dài và dày: một lớp lót ôm hộp sọ, trên đó là các lọn rủ từ đường ngôi, đuôi hất ra ở mang tai và gáy."""
+def direction(side, a, e):
+    """Hướng từ tâm đầu. a: góc quanh đầu từ giữa trán ra sau gáy, e: góc ngẩng, side: 1 là bên trái người đó."""
+    return np.array([side * np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
+
+
+def hair_kit(body, joints, seed, scalp, pad=.009):
+    """Dựng lớp lót ôm hộp sọ, rồi trả về bộ đồ nghề để đặt từng lọn lên trên. scalp(a): góc ngẩng thấp nhất mà tóc phủ tới. pad: lớp lót dày bao nhiêu mét."""
     is_head = weights[:, NAMES.index('head')] > .5
     centre = joints['head'] + [0, .055, .0]
     skull = body[is_head] - centre
     far = np.linalg.norm(skull, axis=1)
     skull_dir = skull / far[:, None]
-    rng = np.random.default_rng(12)
+    rng = np.random.default_rng(seed)
 
     def radius(d):
         """Khoảng cách từ tâm tới da đầu theo hướng d; chặn trên để không tính cả tai và mũi."""
         near = np.argsort(-(skull_dir @ d))[:10]
         return min(np.median(far[near]), .128)
 
-    def direction(side, a, e):
-        return np.array([side * np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
-
-    # a: góc quanh đầu tính từ giữa trán ra sau gáy, bảng cho góc ngẩng thấp nhất mà tóc phủ tới.
-    scalp = lambda a: np.radians(np.interp(np.degrees(a), [0, 12, 26, 42, 60, 80, 100, 120, 145, 180], [46, 42, 32, 16, 8, 6, -4, -24, -36, -38]))
-    tips = lambda a: np.radians(np.interp(np.degrees(a), [0, 14, 28, 44, 62, 80, 100, 120, 145, 180], [28, 16, 0, -17, -18, -16, -24, -38, -42, -43]))
     pos, uv, tri, soft = [], [], [], []
 
     # Lớp lót.
@@ -424,7 +423,7 @@ def curtain_hair(body, joints):
             a = np.pi * c / cols
             for r in range(rows + 1):
                 d = direction(side, a, np.pi / 2 + (scalp(a) - np.pi / 2) * r / rows)
-                pos.append(centre + d * (radius(d) + .004 + .009 * np.sin(np.pi * min(1, r / rows + .1))))
+                pos.append(centre + d * (radius(d) + .004 + pad * np.sin(np.pi * min(1, r / rows + .1))))
                 uv.append((a / np.pi, .75))
                 soft.append(d)
         for c in range(cols):
@@ -436,11 +435,8 @@ def curtain_hair(body, joints):
     noise = lambda size: rng.normal() * size
     out_flat = lambda d: d * [1, 0, 1]
 
-    def lock(side, a, end, width, body_lift, flick, root=0.0, dark=0.0, drop=0.0, steps=10):
-        """Một lọn: đi vòng theo hộp sọ từ đường ngôi tới (a, end). root > 0: mọc từ giữa chừng, thành lớp tóc ngắn bên trên. drop: đuôi rủ thẳng xuống gáy thêm bao nhiêu mét."""
-        top = np.radians(np.interp(np.degrees(a), [0, 60, 120, 180], [50, 74, 104, 128]))  # chỗ mọc trên đường ngôi, 90 là đỉnh đầu
-        p0 = norm(np.array([side * .05 + noise(.05), np.sin(top), np.cos(top) + noise(.06)]))
-        p1 = direction(side, a, end)
+    def lock(p0, p1, width, body_lift, flick, root=0.0, dark=0.0, drop=0.0, steps=10):
+        """Một lọn: đi vòng theo hộp sọ từ hướng p0 tới p1. root > 0: mọc từ giữa chừng, thành lớp tóc ngắn bên trên. drop: đuôi rủ thẳng xuống gáy thêm bao nhiêu mét."""
         turn = np.arccos(np.clip(p0 @ p1, -1, 1))
         line = []
         for k in range(steps + 1):
@@ -467,6 +463,30 @@ def curtain_hair(body, joints):
                 q = start + k * 3 + j
                 tri.extend([(q, q + 3, q + 1), (q + 1, q + 3, q + 4)])
 
+    def done():
+        P, T, out = np.array(pos), np.array(tri), np.array(soft)
+        face = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+        flip = (face * out[T[:, 0]]).sum(1) < 0
+        T[flip] = T[flip][:, [0, 2, 1]]
+        skin = np.zeros((len(P), weights.shape[1]))
+        skin[:, NAMES.index('head')] = 1
+        # Pha pháp tuyến với hướng ra khỏi đầu: ánh sáng chạy êm trên cả mái tóc, không vụn theo từng lọn.
+        n = norm(normals_of(P, T) + out * .35)
+        return dict(v=np.concatenate([P, n, np.array(uv), skin], 1), tri=T)
+
+    return lock, noise, done
+
+
+def curtain_hair(body, joints):
+    """Tóc rẽ ngôi giữa, dài và dày: các lọn rủ từ đường ngôi, đuôi hất ra ở mang tai và gáy."""
+    scalp = lambda a: np.radians(np.interp(np.degrees(a), [0, 12, 26, 42, 60, 80, 100, 120, 145, 180], [46, 42, 32, 16, 8, 6, -4, -24, -36, -38]))
+    tips = lambda a: np.radians(np.interp(np.degrees(a), [0, 14, 28, 44, 62, 80, 100, 120, 145, 180], [28, 16, 0, -17, -18, -16, -24, -38, -42, -43]))
+    strand, noise, done = hair_kit(body, joints, 12, scalp)
+
+    def lock(side, a, end, *shape):
+        top = np.radians(np.interp(np.degrees(a), [0, 60, 120, 180], [50, 74, 104, 128]))  # chỗ mọc trên đường ngôi, 90 là đỉnh đầu
+        strand(norm(np.array([side * .05 + noise(.05), np.sin(top), np.cos(top) + noise(.06)])), direction(side, a, end), *shape)
+
     for side in (-1, 1):
         # Lớp dài dưới cùng, rồi hai lớp ngắn dần phủ lên trên cho tóc có tầng.
         for count, shorter, lift, width, root, dark in ((30, 0, .012, .014, 0, .5), (24, 14, .019, .014, 0, .2), (17, 30, .026, .014, 0, 0)):
@@ -482,15 +502,34 @@ def curtain_hair(body, joints):
         for a, end in ((16, -4), (24, -16)):
             lock(side, np.radians(a + noise(2)), np.radians(end + noise(4)), .0028, .02, .004)
 
-    pos, tri, soft = np.array(pos), np.array(tri), np.array(soft)
-    face = np.cross(pos[tri[:, 1]] - pos[tri[:, 0]], pos[tri[:, 2]] - pos[tri[:, 0]])
-    flip = (face * soft[tri[:, 0]]).sum(1) < 0
-    tri[flip] = tri[flip][:, [0, 2, 1]]
-    skin = np.zeros((len(pos), weights.shape[1]))
-    skin[:, NAMES.index('head')] = 1
-    # Pha pháp tuyến với hướng ra khỏi đầu: ánh sáng chạy êm trên cả mái tóc, không vụn theo từng lọn.
-    n = norm(normals_of(pos, tri) + soft * .35)
-    return dict(v=np.concatenate([pos, n, np.array(uv), skin], 1), tri=tri)
+    return done()
+
+
+def swept_hair(body, joints):
+    """Tóc ngắn rẽ lệch: hai bên và gáy cắt gọn, phần trên dài hơn, chải từ ngôi bên phải vuốt sang trái và hơi dựng ở trước trán."""
+    scalp = lambda a: np.radians(np.interp(np.degrees(a), [0, 14, 28, 42, 58, 72, 84, 100, 120, 145, 180], [47, 46, 41, 30, 15, -2, -4, 6, -12, -28, -31]))
+    lock, noise, done = hair_kit(body, joints, 5, scalp, .003)
+    rad = np.radians
+    # Hai bên và gáy: ba tầng lọn ngắn chải xuống, ôm sát đầu.
+    for side in (-1, 1):
+        for high, low, lift, dark in ((40, 0, .001, .35), (56, 12, .003, .2), (72, 26, .006, .05)):
+            for i in range(30):
+                a = rad(34 + 146 * (i + .5 + noise(.3)) / 30)
+                end = scalp(a) + rad(low + noise(4))
+                lock(direction(side, a - rad(7), max(rad(high + noise(5)), end + rad(16))), direction(side, a, end), .0085 * (1 + noise(.25)), lift + noise(.001), .001, 0, dark, 0, 6)
+    # Phần trên: mọc dọc đường ngôi bên phải, vòng qua đỉnh đầu rồi đổ sang trái. Càng gần trán càng phồng.
+    for lift, reach, dark in ((.008, 34, .4), (.014, 43, .15), (.019, 53, 0)):
+        for i in range(36):
+            t = (i + .5 + noise(.3)) / 36
+            front = np.clip(1 - t / .5, 0, 1)
+            lock(direction(-1, rad(22 + 132 * t), rad(58 + noise(3))), direction(1, rad(26 + 122 * t + noise(5)), rad(reach + noise(5))),
+                 .0095 * (1 + noise(.3)), lift * (1 + .8 * front) + noise(.002), .007 * (1 + noise(.5)), 0, dark)
+    # Mái trước: chân ở mép trán, hất lên rồi ngả ra sau sang trái, ngọn tách thành từng lọn nhọn.
+    for i in range(30):
+        x = -32 + 66 * (i + .5 + noise(.3)) / 30
+        lock(direction(np.sign(x), rad(abs(x)), rad(47 + noise(1.5))), direction(1, rad(56 + x * .7 + noise(8)), rad(50 + noise(8))),
+             .0085 * (1 + noise(.3)), .034 + noise(.005), .014 * (1 + noise(.6)), 0, 0)
+    return done()
 
 
 def paint_hair(name):
@@ -528,40 +567,51 @@ def necktie(cloth, joints):
     return dict(v=out, tri=np.array(tri))
 
 
-def person(name, targets, suit, shoes, hair, brow, hem, sleeve=None, tie=False, curtain=False):
+def person(name, targets, suit, shoes, hair, brow, hem, sleeve=None, student=False):
+    """student: thêm cà vạt, tóc rẽ ngôi, cùng áo phông (tee) và tóc ngắn (short) để game thay cho nhau."""
     body = shape(targets)
     joints, grips = hands(body)
     knee, hip = joints['calfL'][1], joints['thighL'][1]
     hem_y = knee + (hip - knee) * hem
-    wear, foot, hairs = fit(f'clothes/{suit}', body), fit(f'clothes/{shoes}', body), hair and fit(f'hair/{hair}', body)
-    hidden = np.zeros(N, bool)
-    hidden[wear['hide']] = True
-    hidden[(body[:, 1] < hem_y + 0.05) & (weights[:, [NAMES.index(f'{b}{S}') for b in ('thigh', 'calf', 'foot') for S in 'LR']].sum(1) > .9)] = False
-    hidden[foot['hide']] = True
-    if sleeve:  # tay áo cắt ở phần này của cánh tay trên, nên phải hiện lại da phía dưới
-        cuff = abs(joints['upperarmL'][0]) + (abs(joints['lowerarmL'][0]) - abs(joints['upperarmL'][0])) * sleeve
-        hidden[np.abs(body[:, 0]) > cuff - .04] = False
-    # Quần rộng dần về phía gấu, như quần thể thao.
-    P = wear['pos']
-    for S in 'LR':
-        a, b = joints[f'thigh{S}'], joints[f'calf{S}']
-        side = (P[:, 0] > 0) == (a[0] > 0)
-        axis = a + (b - a) * np.clip((P[:, 1] - a[1]) / (b[1] - a[1]), 0, 1)[:, None]
-        away = (P - axis) * [1, 0, 1]
-        k = np.clip((hip - 0.03 - P[:, 1]) / (hip - hem_y), 0, 1) * side
-        P += norm(away) * (k * 0.022)[:, None]
-    cloth = cut(part(P, wear['skin'], wear['faces'], wear['uvs'], wear['uv']), 1, hem_y, False)
-    if sleeve:
-        cloth = cut(cut(cloth, 0, cuff, True), 0, -cuff, False)
-    extra = {'tie': necktie(cloth, joints)} if tie else {}
+
+    def dress(suit, sleeve):
+        """Mặc một bộ: lưới quần áo và những đỉnh da bị che."""
+        wear = fit(f'clothes/{suit}', body)
+        hidden = np.zeros(N, bool)
+        hidden[wear['hide']] = True
+        hidden[(body[:, 1] < hem_y + 0.05) & (weights[:, [NAMES.index(f'{b}{S}') for b in ('thigh', 'calf', 'foot') for S in 'LR']].sum(1) > .9)] = False
+        if sleeve:  # tay áo cắt ở phần này của cánh tay trên, nên phải hiện lại da phía dưới
+            cuff = abs(joints['upperarmL'][0]) + (abs(joints['lowerarmL'][0]) - abs(joints['upperarmL'][0])) * sleeve
+            hidden[np.abs(body[:, 0]) > cuff - .04] = False
+        # Quần rộng dần về phía gấu, như quần thể thao.
+        P = wear['pos']
+        for S in 'LR':
+            a, b = joints[f'thigh{S}'], joints[f'calf{S}']
+            side = (P[:, 0] > 0) == (a[0] > 0)
+            axis = a + (b - a) * np.clip((P[:, 1] - a[1]) / (b[1] - a[1]), 0, 1)[:, None]
+            away = (P - axis) * [1, 0, 1]
+            k = np.clip((hip - 0.03 - P[:, 1]) / (hip - hem_y), 0, 1) * side
+            P += norm(away) * (k * 0.022)[:, None]
+        cloth = cut(part(P, wear['skin'], wear['faces'], wear['uvs'], wear['uv']), 1, hem_y, False)
+        if sleeve:
+            cloth = cut(cut(cloth, 0, cuff, True), 0, -cuff, False)
+        return cloth, hidden
+
+    cloth, hidden = dress(suit, sleeve)
+    foot = fit(f'clothes/{shoes}', body)
     eyes, brows = fit('eyes/low-poly', body), fit(f'eyebrows/{brow}', body)
     simple = lambda f: part(f['pos'], f['skin'], f['faces'], f['uvs'], f['uv'])
-    hair_part = curtain_hair(body, joints) if curtain else simple(hairs)
+    extra, tee = {}, None
+    if student:
+        tee, under = dress('male_casualsuit06', None)
+        hidden &= under  # da dùng chung cho cả hai bộ
+        extra = {'tie': necktie(cloth, joints), 'tee': tee, 'short': swept_hair(body, joints)}
+    hidden[foot['hide']] = True
     write_glb(OUT / f'{name}.glb', {
-        'skin': body_part(body, ~hidden[base['fvert'].astype(int)].all(1)), 'cloth': cloth, 'shoes': simple(foot), 'hair': hair_part,
+        'skin': body_part(body, ~hidden[base['fvert'].astype(int)].all(1)), 'cloth': cloth, 'shoes': simple(foot), 'hair': curtain_hair(body, joints) if student else simple(fit(f'hair/{hair}', body)),
         'eyes': simple(eyes), 'brows': simple(brows), 'band': join(wristband(body, joints, 'L'), wristband(body, joints, 'R')), **extra,
     }, joints, grips)
-    return cloth, joints
+    return cloth, joints, tee
 
 
 def arms(name, targets):
@@ -579,8 +629,17 @@ def save(image, name, size, quality=82):
     image.resize((size, size), Image.LANCZOS).save(OUT / f'{name}.webp', quality=quality, method=6)
 
 
-def paint_suit(name, suit, cloth, joints, main, accent, shorts, plain=False):
-    """Tô áo thi đấu: giữ nếp vải của ảnh gốc, thay màu, thêm vân sét theo vị trí trên người."""
+def rims(cloth):
+    """Các điểm dọc mép hở của quần áo: cổ, tay, gấu."""
+    _, same = np.unique(np.round(cloth['v'][:, :3], 5), axis=0, return_inverse=True)
+    edge = np.concatenate([cloth['tri'][:, [0, 1]], cloth['tri'][:, [1, 2]], cloth['tri'][:, [2, 0]]])
+    _, first, count = np.unique(np.sort(same.ravel()[edge], 1), axis=0, return_index=True, return_counts=True)
+    a, b = np.moveaxis(cloth['v'][edge[first[count == 1]], :3], 1, 0)
+    return np.concatenate([a + (b - a) * t for t in np.linspace(0, 1, 5)])
+
+
+def paint_suit(name, suit, cloth, joints, main, accent, shorts, plain=False, trim=0):
+    """Tô áo thi đấu: giữ nếp vải của ảnh gốc, thay màu, thêm vân sét theo vị trí trên người. trim: bề rộng viền màu ở cổ và tay áo, mét."""
     size = 1024
     fold = np.asarray(Image.open(DATA / f'clothes/{suit}/{suit}_diffuse.png').convert('L').resize((size, size), Image.LANCZOS), float) / 255
     v, where = cloth['v'], np.full((size, size, 3), np.nan)
@@ -602,9 +661,12 @@ def paint_suit(name, suit, cloth, joints, main, accent, shorts, plain=False):
         block[ok] = new[ok]
     x, y, z = np.moveaxis(np.nan_to_num(where), 2, 0)
     waist = joints['hips'][1] + (0.085 if plain else 0.03)  # quần âu có thắt lưng, nên tô tối từ thắt lưng xuống
-    is_short = y < waist
+    is_short = np.arange(size)[:, None] > size * .4 if trim else y < waist  # áo phông buông ngoài quần nên tách theo chỗ trên ảnh, quần nằm nửa dưới
+    is_short = np.broadcast_to(is_short, y.shape)
     # Nếp vải: bỏ phần sáng tối chung, chỉ giữ chi tiết.
     img = Image.fromarray((fold * 255).astype('u1'))
+    if trim:
+        img = img.filter(ImageFilter.MedianFilter(25))  # xóa hình in trên ngực và lưng áo gốc
     soft = np.asarray(img.filter(ImageFilter.GaussianBlur(60)), float) / 255
     detail = np.clip(np.asarray(img.filter(ImageFilter.GaussianBlur(1.5)), float) / 255 / np.maximum(soft, .08), .45, 1.3)
     detail = np.where(is_short, 1 + (detail - 1) * .45, detail)
@@ -617,6 +679,9 @@ def paint_suit(name, suit, cloth, joints, main, accent, shorts, plain=False):
         bolt = np.maximum(bolt, np.clip(1.25 - d / (.045 + .05 * zig(y, 5, k * .3)), 0, 1) + .45 * np.exp(-(d / .22) ** 2))
     if plain:
         bolt[:] = 0
+        for p in rims(cloth) if trim else ():
+            if p[1] > waist + .15:
+                bolt[((np.stack([x, y, z]) - p[:, None, None]) ** 2).sum(0) < trim ** 2] = 1
         detail = 1 + (detail - 1) * .55
     top = np.asarray(main, float)[None, None] * (1 if plain else .75 + .5 * np.clip((y - waist) / .55, 0, 1)[..., None])
     mix = np.clip(bolt, 0, 1)[..., None]
@@ -639,14 +704,15 @@ KIT = {
     'samset': ((20, 20, 30), (255, 226, 70), (14, 14, 20)),
 }
 for name, m in MEN.items():
-    cloth, joints = person(name, m['targets'], 'male_casualsuit06', m['shoes'], m['hair'], m['brow'], .22)
+    cloth, joints, tee = person(name, m['targets'], 'male_casualsuit06', m['shoes'], m['hair'], m['brow'], .22)
     paint_suit(f'{name}-ao', 'male_casualsuit06', cloth, joints, *KIT[name])
 # Học sinh: sơ mi trắng ngắn tay, cà vạt đen, quần âu.
-cloth, joints = person('tanbinh', {'macrodetails/asian-male-young': 1, f'{male}-averagemuscle-averageweight': 1},
-                       'male_casualsuit01', 'shoes05', None, 'eyebrow001', -.95, sleeve=.8, tie=True, curtain=True)
+cloth, joints, tee = person('tanbinh', {'macrodetails/asian-male-young': 1, f'{male}-averagemuscle-averageweight': 1},
+                       'male_casualsuit01', 'shoes05', None, 'eyebrow001', -.95, sleeve=.8, student=True)
 paint_suit('tanbinh-ao', 'male_casualsuit01', cloth, joints, (236, 237, 246), (0, 0, 0), (30, 33, 48), plain=True)
+paint_suit('ao-phong', 'male_casualsuit06', tee, joints, (240, 239, 236), (196, 30, 62), (34, 42, 66), plain=True, trim=.02)
 paint_hair('toc-hoc-sinh')
-cloth, joints = person('conloc', {'macrodetails/caucasian-female-young': .5, 'macrodetails/asian-female-young': .5, f'{female}-averagemuscle-averageweight': 1},
+cloth, joints, tee = person('conloc', {'macrodetails/caucasian-female-young': .5, 'macrodetails/asian-female-young': .5, f'{female}-averagemuscle-averageweight': 1},
                        'female_casualsuit02', 'shoes05', 'ponytail01', 'eyebrow010', .62)
 paint_suit('conloc-ao', 'female_casualsuit02', cloth, joints, *KIT['conloc'])
 arms('tay', MEN['samset']['targets'])

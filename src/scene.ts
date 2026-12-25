@@ -17,7 +17,7 @@ const BALL_SCALE = 1.4; // vẽ bóng to hơn thật cho dễ nhìn, và càng x
 const ME: Look = { shirt: '#d3d0de', accent: 0xffc928, tie: true, hair: '#ffffff', pale: true };
 /** Ba đối thủ theo từng mức khó. */
 const RIVALS: Look[] = [
-  { shirt: '#ffd45c', accent: 0x2fbf71, tie: false, hair: '#c98a5a', pale: true, cap: 0xe8513a },
+  { shirt: '#dedcda', accent: 0x2fbf71, tie: false, hair: new THREE.Color(2.4, 1.75, 1.35), pale: false, casual: true },
   { shirt: '#c9f2d4', accent: 0x3a6bff, tie: true, hair: '#ffffff', pale: true, glasses: true },
   { shirt: '#5fb0ff', accent: 0xe5262f, tie: false, hair: '#ffffff', pale: false },
 ];

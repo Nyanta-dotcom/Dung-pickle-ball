@@ -670,6 +670,8 @@ class Student:
         low = 9
         parts = []
         for m in self.g['meshes']:
+            if m['name'] in ('tee', 'short'):
+                continue  # bộ đồ thứ hai, học sinh ở hậu cảnh không mặc
             p = m['primitives'][0]
             at = p['attributes']
             v, w, j = self.read(at['POSITION']).astype(float), self.read(at['WEIGHTS_0']).astype(float), self.read(at['JOINTS_0'])

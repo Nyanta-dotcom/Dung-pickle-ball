@@ -3,6 +3,7 @@ import { SUN } from './arena.ts';
 import skinPale from './assets/da-nam-sang.webp?inline';
 import skinMale from './assets/da-nam.webp?inline';
 import shoesWhite from './assets/giay-05.webp?inline';
+import tee from './assets/ao-phong.webp?inline';
 import eyes from './assets/mat.webp?inline';
 import browMap from './assets/may-001.webp?inline';
 import rivalFile from './assets/tanbinh.glb?inline';
@@ -213,21 +214,11 @@ function coarsen(fine: THREE.BufferGeometry, cell: number) {
   return out.setIndex(kept);
 }
 
-/** Vẻ ngoài thay được giữa các trận. hair: màu nhuộm lên ảnh tóc, trắng là giữ nguyên. */
-export type Look = { shirt: string; accent: number; tie: boolean; hair: string; pale: boolean; cap?: number; glasses?: boolean };
+/** Vẻ ngoài thay được giữa các trận. hair: màu nhân lên ảnh tóc đen, trắng là giữ nguyên. casual: áo phông viền đỏ và tóc ngắn, thay cho sơ mi và tóc dài. */
+export type Look = { shirt: string; accent: number; tie: boolean; hair: THREE.ColorRepresentation; pale: boolean; casual?: boolean; glasses?: boolean };
 
-/** Mũ lưỡi trai và kính, gắn vào xương đầu. */
-function createExtras() {
-  const cap = new THREE.Group();
-  const cloth = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.116, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.93, 0.98, 1.12), cloth);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.007, 20, 1, false, -Math.PI / 2, Math.PI).scale(0.95, 1, 1.15), cloth);
-  brim.position.set(0, 0.004, 0.085);
-  brim.rotation.x = 0.14;
-  cap.add(dome, brim);
-  cap.position.set(0, 0.098, -0.012);
-  cap.rotation.x = -0.1;
-  cap.scale.setScalar(1.13); // trùm hết mái tóc dày
+/** Kính, gắn vào xương đầu. */
+function createGlasses() {
   const glasses = new THREE.Group();
   const wire = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.4 });
   for (const x of [-0.034, 0.034]) {
@@ -240,8 +231,7 @@ function createExtras() {
   const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.0035, 0.0035), wire);
   bridge.position.set(0, 0.047, 0.106);
   glasses.add(bridge);
-  for (const m of cap.children) m.castShadow = true;
-  return { cap, cloth, glasses };
+  return glasses;
 }
 
 /** Người hoàn chỉnh, dùng cho cả hai bên. */
@@ -251,13 +241,17 @@ export async function createPerson(look: Look) {
   const paddle = createPaddle(accent);
   const root = new THREE.Group();
   const body = (await parseGlb(rivalFile)).scene;
-  const [skin, pale, cloth, shoes, hair, brows, eye] = await Promise.all([skinMale, skinPale, rivalShirt, shoesWhite, hairCurtain, browMap, eyes].map(loadTexture));
+  const [skin, pale, cloth, teeCloth, shoes, hair, brows, eye] = await Promise.all([skinMale, skinPale, rivalShirt, tee, shoesWhite, hairCurtain, browMap, eyes].map(loadTexture));
+  // Áo hơi tự sáng để màu không bị chìm.
+  const fabric = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, color: shirt, roughness: 0.75, side: THREE.DoubleSide, emissive: shirt, emissiveMap: map, emissiveIntensity: 0.1 });
+  const hairy = new THREE.MeshStandardMaterial({ map: hair, roughness: 0.7, alphaTest: 0.4, side: THREE.DoubleSide });
   const materials = {
     skin: new THREE.MeshStandardMaterial({ map: skin, roughness: 0.6 }),
-    // Áo hơi tự sáng để màu không bị chìm.
-    cloth: new THREE.MeshStandardMaterial({ map: cloth, color: shirt, roughness: 0.75, side: THREE.DoubleSide, emissive: shirt, emissiveMap: cloth, emissiveIntensity: 0.1 }),
+    cloth: fabric(cloth),
+    tee: fabric(teeCloth),
     shoes: new THREE.MeshStandardMaterial({ map: shoes, roughness: 0.6 }),
-    hair: new THREE.MeshStandardMaterial({ map: hair, roughness: 0.7, alphaTest: 0.4, side: THREE.DoubleSide }),
+    hair: hairy,
+    short: hairy,
     brows: new THREE.MeshStandardMaterial({ map: brows, transparent: true, depthWrite: false }),
     tie: new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.55, side: THREE.DoubleSide }),
     eyes: new THREE.MeshStandardMaterial({ map: eye, roughness: 0.15 }),
@@ -269,8 +263,7 @@ export async function createPerson(look: Look) {
     o.castShadow = o.name !== 'brows' && o.name !== 'eyes';
     o.frustumCulled = false;
   });
-  const size = new THREE.Box3().setFromObject(body);
-  const scale = height / size.max.y;
+  const scale = height / new THREE.Box3().setFromObject(body.getObjectByName('hair')!).max.y;
   body.scale.setScalar(scale);
 
   // Nấc thấp: lưới thưa cho nhẹ, và bóng ép phẳng thay cho bản đồ bóng.
@@ -278,12 +271,12 @@ export async function createPerson(look: Look) {
   const shadows: THREE.Mesh[] = [];
   body.traverse((m) => {
     if (!(m instanceof THREE.SkinnedMesh) || !m.castShadow) return;
-    cheap.push({ mesh: m, fine: m.geometry, coarse: coarsen(m.geometry, (m.name === 'skin' ? 0.006 : 0.014) / scale) }); // da để dày hơn cho còn nét mặt
+    cheap.push({ mesh: m, fine: m.geometry, coarse: coarsen(m.geometry, ({ skin: 0.006, short: 0.009 }[m.name] ?? 0.014) / scale) }); // da và tóc ngắn để dày hơn cho còn nét mặt
     const flat = new THREE.SkinnedMesh(coarsen(m.geometry, 0.035 / scale), flatShadow);
     flat.bind(m.skeleton, m.bindMatrix);
+    m.add(flat); // ẩn món nào thì bóng của món đó cũng ẩn theo
     shadows.push(flat);
   });
-  for (const f of shadows) body.add(f);
   for (const m of [...paddle.group.children] as THREE.Mesh[]) {
     const flat = new THREE.Mesh(m.geometry, flatShadow);
     flat.position.copy(m.position);
@@ -358,20 +351,22 @@ export async function createPerson(look: Look) {
     return speed;
   }
 
-  const extras = createExtras();
-  head.add(extras.cap, extras.glasses);
-  const tie = body.getObjectByName('tie')!;
+  const glasses = createGlasses();
+  head.add(glasses);
+  const wear = (name: string, on: boolean) => (body.getObjectByName(name)!.visible = on);
   /** Đổi vẻ ngoài. Bản vật liệu rẻ dùng chung màu nên chỉ phải đổi thêm ảnh da. */
   function setLook(l: Look) {
-    materials.cloth.color.set(l.shirt);
-    materials.cloth.emissive.set(l.shirt);
-    materials.hair.color.set(l.hair);
+    for (const m of [materials.cloth, materials.tee]) {
+      m.color.set(l.shirt);
+      m.emissive.set(l.shirt);
+    }
+    hairy.color.set(l.hair);
     materials.band.color.set(l.accent).multiplyScalar(0.5);
     paddle.rim.color.set(l.accent);
-    extras.cloth.color.set(l.cap ?? 0);
-    extras.cap.visible = l.cap !== undefined;
-    extras.glasses.visible = !!l.glasses;
-    tie.visible = l.tie;
+    glasses.visible = !!l.glasses;
+    wear('tie', l.tie);
+    for (const name of ['cloth', 'hair']) wear(name, !l.casual);
+    for (const name of ['tee', 'short']) wear(name, !!l.casual);
     for (const m of [materials.skin, materials.skin.userData.twin as THREE.MeshLambertMaterial | undefined]) if (m) m.map = l.pale ? pale : skin;
   }
   setLook(look);
