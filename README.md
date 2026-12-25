@@ -132,9 +132,10 @@ Bóng luôn nhắm vào chỗ bạn ngắm, rồi cộng thêm sai số. Bạn c
 
 ![Chọn đối thủ](anh/chon-doi-thu.jpg)
 
-| | Phú Bình Định (Dễ) | Bảo (Vừa) | Khoa (Khó) |
+| | Phú Bình Định (Dễ) | Lộc Vua Gacha (Vừa) | Khoa (Khó) |
 | --- | --- | --- | --- |
-| Lối chơi | Gáy to, đánh gà | Đỡ dai, hay lốp | Lên lưới, chờ bóng bổng để đập |
+| Chú thích trong game | Gáy to, đánh gà | Gacha đến chết | Lên lưới, chờ bóng bổng để đập |
+| Lối chơi | Mới tập, đánh bừa | Đỡ dai, hay lốp | Dink kiên nhẫn, theo lên lưới rồi đập |
 | Phản xạ | 0,34 giây | 0,26 giây | 0,19 giây |
 | Tốc độ chạy so với bạn | 74% | 100% | 100% |
 | Sai số so với bạn | 3,2 lần | 2,1 lần | 1,6 lần |
@@ -156,7 +157,7 @@ Tỉ lệ thắng từng pha, đo bằng người chơi giả lập nên chỉ �
 - **Thấy vòng đỏ thì đừng đánh.** Chạm vào bóng sắp ra ngoài là cứu điểm cho đối thủ.
 - **Dink cho tới khi đối thủ trả bổng, rồi mới đập.** Máy dink lâu cũng mất kiên nhẫn và đánh ẩu dần.
 - **Đừng lúc nào cũng giữ hết lực.** Lối chơi đó thua Khoa.
-- **Đổi góc liên tục.** Bảo và Khoa nhớ nếu bạn cứ đánh sâu vào góc, rồi đón trước.
+- **Đổi góc liên tục.** Lộc và Khoa nhớ nếu bạn cứ đánh sâu vào góc, rồi đón trước.
 - **Dừng hẳn trước vạch kitchen rồi mới vô-lê.** Nhân vật có đà, buông phím vẫn trượt thêm một đoạn.
 
 ## Cài đặt và xử lý trục trặc
@@ -325,7 +326,7 @@ Script cần phông Inter ở `/usr/share/fonts/opentype/inter` (trên Ubuntu c�
 python cong-cu/dung-nguoi.py <thư mục data của repo makehuman> <thư mục data của gói makehuman-data> <thư mục ra>
 ```
 
-Màu áo, kính, và việc mặc sơ mi hay áo phông của từng đối thủ nằm ở `RIVALS` trong `src/scene.ts`, sửa ở đó không phải dựng lại gì.
+Màu áo, kính, kiểu tóc, và việc mặc sơ mi hay áo phông của từng đối thủ nằm ở `RIVALS` trong `src/scene.ts`, sửa ở đó không phải dựng lại gì.
 
 ## Giới hạn hiện tại
 

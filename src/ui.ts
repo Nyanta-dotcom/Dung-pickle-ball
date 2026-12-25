@@ -138,7 +138,7 @@ export function bindButtons(on: Actions) {
     b.onclick = () => on.start(i);
     b.onfocus = () => {
       on.look(i);
-      about.querySelector('p')!.textContent = `${level.who} ${level.style}.`;
+      about.querySelector('p')!.textContent = `${level.who}: ${level.style}.`;
       const bars = [(0.4 - level.reaction) / 0.22, level.power / 0.65, (4 - level.error) / 2.5];
       about.querySelectorAll('i').forEach((bar, k) => (bar.style.transform = `scaleX(${clamp(bars[k], 0, 1)})`));
     };

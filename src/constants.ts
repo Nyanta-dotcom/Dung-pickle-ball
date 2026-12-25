@@ -72,7 +72,7 @@ export const LEVELS = [
     feet: 0.35, // mét, đứng lấn về phía kitchen tối đa khi vô-lê
     patience: 6, // số cú trong pha trước khi bắt đầu nôn nóng
   },
-  { name: 'Vừa', who: 'Bảo', style: 'đỡ dai, hay lốp', reaction: 0.26, speed: 1, error: 2.1, timing: 0.18, dink: 0.35, lob: 0.3, net: 0.25, power: 0.4, serve: 0.45, place: 0.4, read: 0.9, eye: 0.25, feet: 0.2, patience: 10 },
+  { name: 'Vừa', who: 'Lộc Vua Gacha', style: 'gacha đến chết', reaction: 0.26, speed: 1, error: 2.1, timing: 0.18, dink: 0.35, lob: 0.3, net: 0.25, power: 0.4, serve: 0.45, place: 0.4, read: 0.9, eye: 0.25, feet: 0.2, patience: 10 },
   { name: 'Khó', who: 'Khoa', style: 'lên lưới, chờ bóng bổng để đập', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.65, lob: 0.06, net: 1, power: 0.6, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 8 },
 ];
 export type Level = (typeof LEVELS)[number];
