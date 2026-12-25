@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import { makeAi, stepAi } from './ai.ts';
-import { ARMED, BALL_R, C, CHARGE, COURT, LEVELS, POINT, STEP, type Level } from './constants.ts';
+import { ARMED, BALL_R, C, CHARGE, COURT, LEVELS, ME, PHASE2, POINT, STEP, type Level } from './constants.ts';
 import { netTop, solveShot, stepBall, type Ball, type GameEvent, type Kind, type Point, type Vec } from './physics.ts';
 import { makeIntent, planShot, stepPlayer, type Intent } from './player.ts';
 import { createGovernor, LEVELS as QUALITY } from './quality.ts';
-import { matchPoint, newGame, startMatch, tick, type Game } from './rules.ts';
+import { matchPoint, newGame, startMatch, think, tick, type Game } from './rules.ts';
 
 const ball = (pos: Vec, vel: Vec): Ball => ({ pos: { ...pos }, vel: { ...vel } });
 /** Bay tới sự kiện đầu tiên. */
@@ -145,13 +145,13 @@ function rally(from: Vec, to: Point, time: number, z: number, hits = 5) {
   startMatch(g, 0);
   const w = g.world;
   g.state = 'rally';
-  Object.assign(w, { live: true, hits, lastHit: 1, bounces: 0 });
+  Object.assign(w, { live: true, hits, lastHit: 1, taker: 0, bounces: 0 });
   w.players[0].pos = { x: 0, z };
   Object.assign(w.ball.pos, from);
   Object.assign(w.ball.vel, solveShot(from, to, time).vel);
   return g;
 }
-const idle = makeIntent(1);
+const idle = [makeIntent(1)];
 /** Chạy tới khi hết pha, máy đứng yên. */
 function finish(g: Game, script: (n: number, i: Intent) => void = () => {}) {
   const i = makeIntent(0);
@@ -279,7 +279,7 @@ test('thắng khi đủ 11 điểm và hơn 2', () => {
     const g = newGame(1);
     startMatch(g, 0);
     Object.assign(g, { state: 'point', score, loser: score[0] > score[1] ? 1 : 0 });
-    while (g.state === 'point') tick(g, idle, idle);
+    while (g.state === 'point') tick(g, makeIntent(0), idle);
     return g.state;
   };
   expect(next([11, 9])).toBe('win');
@@ -314,7 +314,7 @@ test('hết pha: bấm thì bỏ qua thời gian chờ, và lần bấm đó kh�
     tick(g, press, idle);
   }
   expect(waited).toBeLessThan(POINT.time * 0.7);
-  expect(g.stats).toMatchObject({ longest: 9, winners: 1 });
+  expect(g.stats[0]).toMatchObject({ longest: 9, winners: 1 });
   for (let n = 0; n < 480; n++) tick(g, press, idle);
   expect(g).toMatchObject({ state: 'serve', toss: 0 });
 });
@@ -385,7 +385,7 @@ test('máy đấu máy: trận nào cũng kết thúc, cùng seed ra cùng kết
 });
 
 /** Người chơi giả, tay chắc, ba lối chơi khác nhau. */
-const human = { name: '', who: '', style: '', reaction: 0.22, speed: 1, error: 1, timing: 0.1, place: 0.6, lob: 0.12, net: 1, serve: 0.4, read: 0, eye: 0, feet: 0 };
+const human = { name: '', who: '', short: '', style: '', reaction: 0.22, speed: 1, error: 1, timing: 0.1, place: 0.6, lob: 0.12, net: 1, serve: 0.4, read: 0, eye: 0, feet: 0 };
 const PATIENT = { ...human, dink: 1, power: 0.5, patience: 40 };
 const DRIVER = { ...human, dink: -0.4, power: 0.9, patience: 0 };
 
@@ -418,3 +418,66 @@ test('lúc nào cũng đánh hết lực thì thua mức Khó', () => {
   }
   expect(won / points).toBeLessThan(0.4);
 }, 30000);
+
+/** Trận đánh đôi, cả bốn người do máy điều khiển, chạy tới khi `stop` trả về true. */
+function pairs(seed: number, cast: [number, number, number, number], stop: (g: Game, events: GameEvent[]) => unknown) {
+  const g = newGame(seed);
+  startMatch(g, cast[1], cast[2], cast[3], cast[0]);
+  for (let n = 0; !stop(g, tick(g, think(g, 0))); n++) if (n > 3600 / STEP) throw new Error('trận không kết thúc');
+  return g;
+}
+
+test('đánh đôi: ai giao, ai nhận, đứng đâu, theo điểm của đội giao', () => {
+  const g = newGame(1);
+  startMatch(g, 0, 1, 2);
+  const w = g.world;
+  const next = (loser: 0 | 1) => {
+    g.score[1 - loser]++;
+    Object.assign(g, { state: 'point', loser, timer: POINT.time });
+    tick(g, makeIntent(0));
+    return [w.server, w.taker, Math.sign(w.players[w.server].pos.x)];
+  };
+  expect([w.server, w.taker, Math.sign(w.players[0].pos.x)]).toEqual([0, 1, 1]);
+  expect(w.players[3].pos.z).toBeGreaterThan(-3); // đồng đội người nhận giao đứng sát lưới
+  expect(next(1)).toEqual([0, 3, -1]); // 1-0: vẫn người 0 giao, từ bên trái, sang người 3
+  expect(next(1)).toEqual([0, 1, 1]); // 2-0
+  expect(next(0)).toEqual([3, 2, 1]); // 2-1: đổi giao, điểm lẻ thì người đứng ô trái giao
+  expect(next(0)).toEqual([3, 0, -1]); // 2-2: người 3 giao tiếp từ ô phải của mình
+  expect(next(1)).toEqual([2, 1, -1]); // 3-2: đội 0 lại giao, điểm lẻ, người đang ở ô trái
+});
+
+test('đánh đôi: cú giao chỉ người nhận giao được đỡ, các cú sau thì ai trong đội cũng đánh được', () => {
+  const hitters = new Set<number>();
+  let returns = 0;
+  pairs(3, [ME, 1, 2, 3], (g, events) => {
+    for (const e of events) {
+      if (e.type !== 'hit') continue;
+      if (g.world.hits === 2) {
+        expect(e.by).toBe(receiver);
+        returns++;
+      }
+      hitters.add(e.by);
+    }
+    receiver = g.world.hits === 0 ? g.world.taker : receiver;
+    return g.state === 'win' || g.state === 'lose';
+  });
+  expect(returns).toBeGreaterThan(8);
+  expect(hitters.size).toBe(4);
+});
+let receiver = 0;
+
+test('trùm vào phase 2 một lần, ngay khi một đội được 6 điểm, và mạnh lên', () => {
+  let times = 0;
+  let before = '';
+  const g = pairs(5, [ME, 1, 2, 3], (g) => {
+    if (g.state === 'awaken' && before !== 'awaken') {
+      times++;
+      expect(Math.max(...g.score)).toBe(PHASE2.score);
+    }
+    before = g.state;
+    return g.state === 'win' || g.state === 'lose';
+  });
+  expect(times).toBe(1);
+  expect(g.awake).toBe(3);
+  expect(g.levels[3].reaction).toBeLessThan(LEVELS[3].reaction);
+});

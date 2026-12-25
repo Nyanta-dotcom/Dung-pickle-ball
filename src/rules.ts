@@ -1,16 +1,17 @@
-import { makeAi, stepAi, type Ai } from './ai.ts';
-import { BALL_R, C, COURT, LEVELS, POINT, SERVE, SLIDE, STEP, WIN } from './constants.ts';
-import { clamp, inCourt, lerp, other, sign, stepBall, type GameEvent, type Point, type Side } from './physics.ts';
+import { claim, makeAi, stepAi, type Ai } from './ai.ts';
+import { BALL_R, C, COURT, HOME, LEVELS, ME, PHASE2, POINT, SERVE, SLIDE, STEP, WIN, type Level } from './constants.ts';
+import { clamp, inCourt, lerp, other, sign, stepBall, teamOf, type GameEvent, type Point, type Side } from './physics.ts';
 import { inKitchen, landsIn, makeIntent, makePlayer, steer, stepPlayer, strike, type Intent, type World } from './player.ts';
 
-export type State = 'menu' | 'serve' | 'rally' | 'point' | 'win' | 'lose';
+/** awaken: cảnh trùm vào phase 2, xen giữa hai pha. */
+export type State = 'menu' | 'awaken' | 'serve' | 'rally' | 'point' | 'win' | 'lose';
 export type Reason = 'net' | 'out' | 'box' | 'serveKitchen' | 'double' | 'missed' | 'kitchen' | 'slide';
-/** Thống kê cả trận, xem ở màn hình kết thúc. */
+/** Thống kê cả trận của một người, xem ở màn hình kết thúc. */
 export type Stats = {
   longest: number; // số cú của pha dài nhất
-  fastest: number; // m/s, cú nhanh nhất của người chơi
-  winners: number; // điểm mà máy không đỡ được
-  faults: Partial<Record<Reason, number>>; // vì sao người chơi mất điểm
+  fastest: number; // m/s, cú nhanh nhất
+  winners: number; // điểm mà bên kia không đỡ được cú của mình
+  faults: Partial<Record<Reason, number>>; // vì sao mình làm mất điểm
 };
 const noStats = (): Stats => ({ longest: 0, fastest: 0, winners: 0, faults: {} });
 
@@ -18,36 +19,46 @@ export type Game = {
   state: State;
   timer: number; // giây đã ở trong trạng thái hiện tại
   world: World;
-  ai: Ai;
-  level: number;
+  ais: Ai[]; // mỗi người một bộ, chỉ dùng khi máy điều khiển người đó
+  cast: number[]; // mỗi chỗ đứng là nhân vật nào, theo thứ tự LEVELS
+  levels: Level[]; // sức của từng người khi máy điều khiển
+  right: [number, number]; // đánh đôi: ai của mỗi đội đang giữ ô bên phải
+  awake: number; // người đã vào phase 2, -1 là chưa có
   score: [number, number];
   toss: number; // giây từ lúc thả nút giao, 0 là chưa giao
   force: number; // 0-1, lực cú giao
   fresh: boolean; // đã buông chuột từ khi pha trước kết thúc, để một lần bấm không vừa bỏ qua vừa giao
-  stats: Stats;
-  slide: [number, number]; // giây còn lại mà mỗi bên phải giữ chân ngoài kitchen sau cú vô-lê
+  stats: Stats[];
+  slide: number[]; // giây còn lại mà mỗi người phải giữ chân ngoài kitchen sau cú vô-lê
   loser: Side;
+  by: number; // người làm mất điểm
   reason: Reason;
 };
 
 export function newGame(seed: number): Game {
   const world: World = {
     ball: { pos: { x: 0, y: BALL_R, z: 0 }, vel: { x: 0, y: 0, z: 0 } },
-    players: [makePlayer(0), makePlayer(1)],
-    lastHit: 1, hitId: 0, hits: 0, bounces: 0, server: 0, box: -1, live: false, seed,
+    players: [], lastHit: 1, hitter: 1, taker: 0, hitId: 0, hits: 0, bounces: 0, server: 1, box: -1, live: false, seed,
   };
-  const g: Game = { state: 'menu', timer: 0, world, ai: makeAi(1), level: 0, score: [0, 0], toss: 0, force: 0, fresh: true, stats: noStats(), slide: [0, 0], loser: 1, reason: 'out' };
-  toServe(g);
+  const g: Game = { state: 'menu', timer: 0, world, ais: [], cast: [], levels: [], right: [0, 1], awake: -1, score: [0, 0], toss: 0, force: 0, fresh: true, stats: [], slide: [], loser: 1, by: 1, reason: 'out' };
+  startMatch(g, 0);
   g.state = 'menu';
   return g;
 }
 
-export function startMatch(g: Game, level: number) {
-  g.level = level;
+/** Có đồng đội và đối thủ thứ hai thì là đánh đôi. */
+export function startMatch(g: Game, foe: number, mate?: number, foe2?: number, me = ME) {
+  const cast = mate === undefined || foe2 === undefined ? [me, foe] : [me, foe, mate, foe2];
+  g.cast = cast;
+  g.levels = cast.map((c) => LEVELS[c]);
+  g.ais = cast.map((_, i) => makeAi(teamOf(i)));
+  g.stats = cast.map(noStats);
+  g.world.players = cast.map((_, i) => makePlayer(teamOf(i)));
+  g.world.server = 1;
+  g.right = [0, 1];
+  g.awake = -1;
   g.score = [0, 0];
-  g.stats = noStats();
-  g.ai = makeAi(1);
-  g.loser = 1; // người chơi giao trước
+  g.loser = 1; // đội người chơi giao trước
   toServe(g);
 }
 
@@ -58,32 +69,57 @@ function enter(g: Game, state: State) {
   g.timer = 0;
 }
 
-/** Chỗ đứng của pha tới: điểm người giao chẵn thì giao từ bên phải của họ, lẻ thì bên trái. */
+/**
+ * Chỗ đứng của pha tới: điểm đội giao chẵn thì người bên phải giao, lẻ thì người bên trái.
+ * Đánh đôi: đội vừa giao vừa thắng thì hai người đổi ô, nên vẫn người cũ giao; người giao bên kia lưới, chéo ô, là người nhận.
+ */
 function spots(g: Game) {
-  const server = other(g.loser);
-  const s = sign(server);
-  const x = g.score[server] % 2 ? -s : s;
+  const team = other(g.loser);
+  const s = sign(team);
+  const even = g.score[team] % 2 === 0;
+  const x = even ? s : -s;
+  const right: Game['right'] = [...g.right];
+  const pair = g.cast.length > 2;
+  if (pair && teamOf(g.world.server) === team) right[team] ^= 2;
+  const inBox = (side: Side) => (pair && !even ? right[side] ^ 2 : right[side]);
+  const server = inBox(team);
+  const taker = inBox(g.loser);
   const at: Point[] = [];
   at[server] = { x: x * SERVE.x, z: s * SERVE.back };
-  at[g.loser] = { x: -x * SERVE.receiveX, z: -s * SERVE.back };
-  return { server, box: -x, at };
+  at[taker] = { x: -x * SERVE.receiveX, z: -s * SERVE.back };
+  if (pair) {
+    at[server ^ 2] = { x: -x * SERVE.receiveX, z: s * SERVE.back };
+    at[taker ^ 2] = { x: x * SERVE.receiveX, z: -s * (HOME.net + 0.2) };
+  }
+  return { server, taker, right, box: -x, at };
 }
 
 function toServe(g: Game) {
   const w = g.world;
-  const { server, box, at } = spots(g);
-  Object.assign(w, { server, box, live: false, hits: 0, bounces: 0 });
+  const { server, taker, right, box, at } = spots(g);
+  g.right = right;
+  Object.assign(w, { server, taker, hitter: server, box, live: false, hits: 0, bounces: 0 });
   w.players.forEach((p, i) => Object.assign(p, { pos: { ...at[i] }, vel: { x: 0, z: 0 }, held: 0, shot: null }));
-  g.slide = [0, 0];
+  g.slide = at.map(() => 0);
   g.toss = 0;
   holdBall(w);
   enter(g, 'serve');
 }
 
+/** Trùm vào phase 2 nếu đã tới lúc: đổi số trong `levels`, rồi diễn cảnh đeo báu vật trước khi giao quả sau. */
+function awaken(g: Game) {
+  const i = g.cast.findIndex((c) => LEVELS[c].phase2);
+  if (i < 0 || g.awake >= 0 || Math.max(...g.score) < PHASE2.score) return false;
+  g.awake = i;
+  g.levels[i] = { ...g.levels[i], ...g.levels[i].phase2 };
+  enter(g, 'awaken');
+  return true;
+}
+
 /** Bóng nằm trên tay người giao; lift: đang được tung lên bao nhiêu mét. */
 function holdBall(w: World, lift = 0) {
   const { pos } = w.players[w.server];
-  const s = sign(w.server);
+  const s = sign(teamOf(w.server));
   const { x, y, z } = SERVE.ball;
   Object.assign(w.ball.pos, { x: pos.x + s * x, y: y + lift, z: pos.z - s * z });
   Object.assign(w.ball.vel, { x: 0, y: 0, z: 0 });
@@ -91,7 +127,7 @@ function holdBall(w: World, lift = 0) {
 
 /** Điểm ngắm khi giao luôn nằm trong ô chéo. Trợ lực càng cao thì càng cách xa các vạch. */
 export function serveAim(w: World, aim: Point): Point {
-  const s = -sign(w.server);
+  const s = -sign(teamOf(w.server));
   const inset = 0.05 + C.assist * 0.4;
   return {
     x: w.box * clamp(aim.x * w.box, inset, COURT.halfW - inset),
@@ -110,7 +146,7 @@ function judge(w: World, side: Side, x: number, z: number): [Side, Reason] | nul
 }
 
 /** Kết thúc pha, đúng một điểm. Nếu vừa xong mà người thắng lại phạm lỗi thì điểm đó chuyển sang bên kia. */
-function lose(g: Game, loser: Side, reason: Reason) {
+function lose(g: Game, loser: Side, reason: Reason, by: number) {
   if (g.state === 'point') {
     if (g.loser === loser) return;
     g.score[g.loser]++;
@@ -121,14 +157,17 @@ function lose(g: Game, loser: Side, reason: Reason) {
     enter(g, 'point');
   }
   g.loser = loser;
+  g.by = by;
   g.reason = reason;
 }
 
 /** Ghi thống kê khi một pha vừa kết thúc hẳn. */
-function record({ stats, world, loser, reason }: Game) {
-  stats.longest = Math.max(stats.longest, world.hits);
-  if (loser === 0) stats.faults[reason] = (stats.faults[reason] ?? 0) + 1;
-  else if (reason === 'missed' || reason === 'double') stats.winners++;
+function record({ stats, world, loser, by, reason }: Game) {
+  stats.forEach((s, i) => {
+    s.longest = Math.max(s.longest, world.hits);
+    if (by === i) s.faults[reason] = (s.faults[reason] ?? 0) + 1;
+    else if (world.hitter === i && teamOf(i) !== loser && (reason === 'missed' || reason === 'double')) s.winners++;
+  });
 }
 
 /** Đang ở điểm quyết định của bên nào: ghi thêm một điểm là thắng. */
@@ -138,12 +177,29 @@ export const matchPoint = ({ score }: Game): Side | null => {
 };
 
 const STAY = makeIntent(0);
+const BODY = 0.6; // mét, hai đồng đội đứng gần nhau nhất
 
-/** Một bước game: ý định -> người -> bóng -> luật. foe: thay máy bằng ý định khác, dùng khi mô phỏng. */
-export function tick(g: Game, mine: Intent, foe = stepAi(g.ai, g.world, 1, LEVELS[g.level])): GameEvent[] {
+/** Hai đồng đội không đứng chồng lên nhau: sát quá thì cùng dạt sang hai bên. */
+function separate([a, b, c, d]: World['players']) {
+  if (!c) return;
+  for (const [p, q] of [[a, c], [b, d]]) {
+    const dx = p.pos.x - q.pos.x;
+    if (Math.hypot(dx, p.pos.z - q.pos.z) >= BODY) continue;
+    const push = (dx >= 0 ? 1 : -1) * STEP;
+    p.pos.x += push;
+    q.pos.x -= push;
+  }
+}
+
+/** Ý định của máy cho người thứ i. */
+export const think = (g: Game, i: number) => stepAi(g.ais[i], g.world, i, g.levels[i]);
+
+/** Một bước game: ý định -> người -> bóng -> luật. rest: ý định của những người còn lại, bỏ trống thì máy điều khiển họ. */
+export function tick(g: Game, mine: Intent, rest?: Intent[]): GameEvent[] {
   const w = g.world;
   const events: GameEvent[] = [];
   if (g.state === 'menu') return events;
+  rest ??= g.cast.slice(1).map((_, k) => think(g, k + 1));
   g.timer += STEP;
   const pressed = mine.hold || mine.lob;
   if (!pressed) g.fresh = true;
@@ -153,8 +209,12 @@ export function tick(g: Game, mine: Intent, foe = stepAi(g.ai, g.world, 1, LEVEL
     g.timer = POINT.time; // bấm để khỏi chờ
     g.fresh = false;
   }
-  let intents = [mine, foe];
+  let intents = [mine, ...rest];
 
+  if (g.state === 'awaken') {
+    if (g.timer >= PHASE2.time) toServe(g);
+    return events;
+  }
   if (g.state === 'serve') {
     const p = w.players[w.server];
     const wish = intents[w.server];
@@ -174,23 +234,24 @@ export function tick(g: Game, mine: Intent, foe = stepAi(g.ai, g.world, 1, LEVEL
     // Hết pha thì tự đi về chỗ của pha tới.
     const walk = g.state === 'point' && g.timer > POINT.walk;
     if (walk) intents = spots(g).at.map((at, i) => ({ ...STAY, move: steer(w.players[i], at) }));
-    else if (g.state !== 'point') intents = [STAY, STAY];
+    else if (g.state !== 'point') intents = intents.map(() => STAY);
   }
-  stepPlayer(w, 0, intents[0], events);
-  stepPlayer(w, 1, intents[1], events);
+  intents.forEach((wish, i) => stepPlayer(w, i, wish, events));
+  separate(w.players);
 
   // Luật kitchen: cấm vô-lê khi chân chạm kitchen, và cấm trượt vào ngay sau cú vô-lê.
-  for (const side of [0, 1] as const) {
-    if (g.slide[side] <= 0) continue;
-    g.slide[side] -= STEP;
-    if (inKitchen(w.players[side])) lose(g, side, 'slide');
-  }
+  w.players.forEach((p, i) => {
+    if (g.slide[i] <= 0) return;
+    g.slide[i] -= STEP;
+    if (inKitchen(p)) lose(g, teamOf(i), 'slide', i);
+  });
   for (const e of events) {
     if (e.type !== 'hit') continue;
-    if (e.side === 0) g.stats.fastest = Math.max(g.stats.fastest, e.speed);
+    g.stats[e.by].fastest = Math.max(g.stats[e.by].fastest, e.speed);
+    if (w.hits > 1) w.taker = claim(w, other(e.side));
     if (!e.volley) continue;
-    if (inKitchen(w.players[e.side])) lose(g, e.side, 'kitchen');
-    else g.slide[e.side] = SLIDE;
+    if (inKitchen(w.players[e.by])) lose(g, e.side, 'kitchen', e.by);
+    else g.slide[e.by] = SLIDE;
   }
 
   if (g.state === 'serve') {
@@ -205,13 +266,13 @@ export function tick(g: Game, mine: Intent, foe = stepAi(g.ai, g.world, 1, LEVEL
     if (e.type !== 'bounce') continue;
     w.bounces++;
     const lost = g.state === 'rally' && judge(w, e.side, e.x, e.z);
-    if (lost) lose(g, ...lost);
+    if (lost) lose(g, ...lost, lost[0] === w.lastHit ? w.hitter : w.taker);
   }
   if (g.state === 'point' && g.timer >= POINT.time) {
     record(g);
     const top = Math.max(...g.score);
     if (top >= WIN.score && top - Math.min(...g.score) >= WIN.lead) enter(g, g.score[0] === top ? 'win' : 'lose');
-    else toServe(g);
+    else if (!awaken(g)) toServe(g);
   }
   return events;
 }

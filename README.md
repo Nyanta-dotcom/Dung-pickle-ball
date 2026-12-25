@@ -1,6 +1,6 @@
 # Pickleball 3D
 
-Game pickleball đánh đơn, một người đấu với máy, chơi ngay trên trình duyệt máy tính. Bối cảnh là sân trường VNUK (Đại học Đà Nẵng) mùa phượng nở.
+Game pickleball 1v1 và 2v2, đấu với máy hoặc với bạn bè qua ID phòng, chơi ngay trên trình duyệt máy tính. Bối cảnh là sân trường VNUK (Đại học Đà Nẵng) mùa phượng nở.
 
 **Chơi ngay: https://dung-pickle-ball.vercel.app** (không cần cài đặt, cần chuột và bàn phím)
 
@@ -10,12 +10,14 @@ Game pickleball đánh đơn, một người đấu với máy, chơi ngay trên
 
 **Cho người chơi**
 - [Bắt đầu nhanh](#bắt-đầu-nhanh)
+- [Chế độ chơi](#chế-độ-chơi)
+- [Chơi online với bạn bè](#chơi-online-với-bạn-bè)
 - [Điều khiển](#điều-khiển)
 - [Nhìn gì trên sân](#nhìn-gì-trên-sân)
 - [Luật](#luật)
 - [Các cú đánh](#các-cú-đánh)
 - [Vì sao bóng bay lệch](#vì-sao-bóng-bay-lệch)
-- [Ba đối thủ](#ba-đối-thủ)
+- [Năm nhân vật](#năm-nhân-vật)
 - [Mẹo để thắng](#mẹo-để-thắng)
 - [Cài đặt và xử lý trục trặc](#cài-đặt-và-xử-lý-trục-trặc)
 
@@ -34,7 +36,7 @@ Game pickleball đánh đơn, một người đấu với máy, chơi ngay trên
 
 ## Bắt đầu nhanh
 
-1. Mở link, bấm **Chơi**, chọn đối thủ. Người mới nên chọn **Phú Bình Định (Dễ)**.
+1. Mở link, bấm **Đấu 1v1**, **Đấu với máy**, chọn nhân vật của bạn rồi chọn đối thủ. Người mới nên đấu với **Phú Bình Định (Dễ)**.
 2. Bạn giao trước. Nhấn chuột trái một cái để giao an toàn.
 3. Chạy bằng **WASD** tới vòng vàng, là chỗ bóng sắp nảy.
 4. Rê chuột để chọn chỗ bóng rơi bên sân đối thủ.
@@ -42,6 +44,39 @@ Game pickleball đánh đơn, một người đấu với máy, chơi ngay trên
 6. Ai được 11 điểm trước và hơn đối thủ ít nhất 2 điểm thì thắng.
 
 Năm pha đầu có chữ hướng dẫn ngay trên màn hình.
+
+## Chế độ chơi
+
+| | Đấu với máy | Đấu với người (ID phòng) |
+| --- | --- | --- |
+| **1v1** | Bạn đấu với một nhân vật do máy điều khiển | Hai người, mỗi người một máy tính |
+| **2v2** | Bạn và một đồng đội máy đấu với hai đối thủ máy | Từ 2 tới 4 người, chỗ còn trống do máy đánh |
+
+Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân vật](#năm-nhân-vật). Nhân vật bạn điều khiển chỉ khác nhau ở vẻ ngoài: ai cũng chạy và đánh như nhau, nên chọn người nào cũng công bằng.
+
+![Đánh đôi](anh/danh-doi.jpg)
+
+## Chơi online với bạn bè
+
+![Phòng chơi](anh/phong-online.jpg)
+
+**Người mở phòng**
+1. Bấm **Đấu 1v1** hoặc **Đấu 2v2**, rồi **Đấu với người**, chọn nhân vật.
+2. Bấm **Tạo phòng mới** và gửi ID 6 số hiện ra cho bạn bè.
+3. Khi bạn bè đã vào, bấm **Bắt đầu**.
+
+**Người vào phòng**
+1. Bấm **Đấu 1v1** hoặc **Đấu 2v2** (chọn cái nào cũng được, chế độ do chủ phòng quyết), rồi **Đấu với người**, chọn nhân vật.
+2. Nhập ID rồi bấm **Vào phòng**.
+
+**Nên biết**
+- Ở 2v2, bấm vào chỗ đang do máy giữ để đổi chỗ. Hai ô xanh là một đội, hai ô đỏ là đội kia.
+- Trong một phòng không ai trùng nhân vật. Vào sau mà trùng thì game đổi sang người còn trống.
+- Trận chạy trên máy của chủ phòng. Chủ phòng phải để tab game mở và đang hiện; chủ phòng thoát thì phòng đóng.
+- Chỉ chủ phòng tạm dừng được, bấm **Chơi lại** được và đưa cả phòng về màn chờ được.
+- Khách thoát giữa trận thì máy đánh thay. ID còn dùng được, nên khách vào lại được.
+- Mọi người phải chạy cùng một bản game. Game báo khác bản thì cả hai bấm `Ctrl + F5`.
+- Hai máy nối thẳng với nhau, nên mạng trường học hoặc công ty có thể chặn. Khi đó hãy thử mạng khác, ví dụ phát wifi từ điện thoại.
 
 ## Điều khiển
 
@@ -64,7 +99,8 @@ Năm pha đầu có chữ hướng dẫn ngay trên màn hình.
 
 | Dấu hiệu | Ý nghĩa |
 | --- | --- |
-| Vòng vàng bên sân bạn | Chỗ bóng sẽ nảy. Vòng khép nhỏ dần theo lúc bóng rơi |
+| Vòng vàng bên sân bạn | Chỗ bóng sẽ nảy, và bóng này là của bạn. Vòng khép nhỏ dần theo lúc bóng rơi |
+| Vòng xanh dương nhạt bên sân bạn (2v2) | Chỗ bóng sẽ nảy, nhưng để đồng đội đánh |
 | Vòng đỏ bên sân bạn | Bóng sẽ ra ngoài, cứ để bóng đi là được điểm |
 | Bia cam bên sân đối thủ | Chỗ bạn đang ngắm |
 | Bia xanh lá bên sân đối thủ | Bạn đang ngắm vào kitchen, hợp để dink |
@@ -83,6 +119,11 @@ Năm pha đầu có chữ hướng dẫn ngay trên màn hình.
 - Điểm của người giao là số chẵn thì đứng bên phải, số lẻ thì đứng bên trái.
 - Bóng phải rơi vào ô chéo và không được chạm kitchen hay vạch kitchen.
 - Bóng chạm lưới mà vẫn vào đúng ô thì chơi tiếp.
+
+**Giao bóng 2v2**
+- Điểm đội giao là số chẵn thì người đứng bên phải giao, số lẻ thì người đứng bên trái giao.
+- Đội đang giao mà ghi điểm thì hai người đổi ô cho nhau, nên vẫn người cũ giao tiếp.
+- Chỉ người đứng chéo ô với người giao mới được đỡ cú giao. Sau đó ai trong đội đánh cũng được, không cần thay phiên.
 
 **Hai lần nảy.** Cú giao phải nảy một lần rồi mới được trả. Cú trả giao cũng phải nảy một lần rồi mới được đánh. Trong lúc đó màn hình hiện "Chờ nảy" và vợt sẽ không vung.
 
@@ -128,36 +169,47 @@ Bóng luôn nhắm vào chỗ bạn ngắm, rồi cộng thêm sai số. Bạn c
 | Bóng tới quá nhanh | Lùi ra sau, hoặc đừng trả bóng bổng cho đối thủ đập |
 | Giao quá mạnh | Giữ nút ngắn hơn khi giao |
 
-## Ba đối thủ
+## Năm nhân vật
 
-![Chọn đối thủ](anh/chon-doi-thu.jpg)
+![Chọn nhân vật](anh/chon-nhan-vat.jpg)
 
-| | Phú Bình Định (Dễ) | Lộc Vua Gacha (Vừa) | Khoa (Khó) |
-| --- | --- | --- | --- |
-| Chú thích trong game | Gáy to, đánh gà | Gacha đến chết | Lên lưới, chờ bóng bổng để đập |
-| Lối chơi | Mới tập, đánh bừa | Đỡ dai, hay lốp | Dink kiên nhẫn, theo lên lưới rồi đập |
-| Phản xạ | 0,34 giây | 0,26 giây | 0,19 giây |
-| Tốc độ chạy so với bạn | 74% | 100% | 100% |
-| Sai số so với bạn | 3,2 lần | 2,1 lần | 1,6 lần |
-| Đoán bài của bạn | Hầu như không | Có | Có |
-| Điểm yếu | Chạy chậm, hay nhìn nhầm chỗ bóng rơi | Ít lên lưới, hay lốp nên cho bạn cơ hội đập | Hay áp lưới nên có thể bị lốp qua đầu |
+Khi máy điều khiển, mỗi người có một lối chơi và một mức khó riêng:
+
+| | Phú Bình Định (Dễ) | Lộc Vua Gacha (Vừa) | Six Cau (Khó) | ThinCao (Trùm) |
+| --- | --- | --- | --- | --- |
+| Biệt danh | | | Trùm thịt chó | ThinOSU |
+| Chú thích trong game | Gáy to, đánh gà | Gacha đến chết | Tâm theo thánh, mồm theo chó | Tôi cằm nhọn 1 mình |
+| Lối chơi | Mới tập, đánh bừa | Đỡ dai, hay lốp | Dink kiên nhẫn, theo lên lưới rồi đập | Đánh đủ kiểu, có hai phase |
+| Phản xạ | 0,34 giây | 0,26 giây | 0,19 giây | 0,19 giây, phase 2 còn 0,16 giây |
+| Tốc độ chạy so với bạn | 74% | 100% | 100% | 100%, phase 2 là 108% |
+| Sai số so với bạn | 3,2 lần | 2,1 lần | 1,6 lần | 1,6 lần, phase 2 còn 1,35 lần |
+| Đoán bài của bạn | Hầu như không | Có | Có | Có, phase 2 đoán giỏi nhất |
+| Điểm yếu | Chạy chậm, hay nhìn nhầm chỗ bóng rơi | Ít lên lưới, hay lốp nên cho bạn cơ hội đập | Hay áp lưới nên có thể bị lốp qua đầu | Hãy lấy điểm ở phase 1 |
+
+**Tân Binh** là nhân vật mặc định của bạn. Bạn chọn người khác thì Tân Binh cũng có thể làm đối thủ hoặc đồng đội, ở mức Dễ.
+
+**Phase 2 của ThinCao.** Khi một trong hai bên được 6 điểm, ThinCao đeo Trò chơi ngàn năm: trời tối lại, phản xạ nhanh hơn, đánh mạnh và chuẩn hơn cho tới hết trận. Nếu người đang chơi chọn ThinCao thì cảnh này vẫn diễn, nhưng nhân vật của người đó không mạnh thêm.
+
+![Phase 2](anh/phase-2.jpg)
 
 Máy dùng cùng cách điều khiển và cùng luật vật lý với bạn: cũng phải chạy, ngắm, giữ nút, và cũng phạm lỗi kitchen.
 
-Tỉ lệ thắng từng pha, đo bằng người chơi giả lập nên chỉ để tham khảo:
+Tỉ lệ thắng từng pha ở 1v1, đo bằng người chơi giả lập nên chỉ để tham khảo:
 
-| Người chơi | Dễ | Vừa | Khó |
-| --- | --- | --- | --- |
-| Mới chơi | 50–60% | 20–30% | khoảng 10% |
-| Trung bình | 75% | 45–50% | 15–20% |
+| Người chơi | Dễ | Vừa | Khó | Trùm |
+| --- | --- | --- | --- | --- |
+| Mới chơi | khoảng 50% | khoảng 20% | khoảng 10% | khoảng 10% |
+| Trung bình | 85% | 60% | 15% | 20% |
+| Giỏi | 99% | 95% | 45% | 45%, riêng phase 2 là 30% |
 
 ## Mẹo để thắng
 
 - **Đánh xong thì về giữa sân ngay.** Tới sớm và đứng vững thì cú sau chính xác hơn nhiều.
 - **Thấy vòng đỏ thì đừng đánh.** Chạm vào bóng sắp ra ngoài là cứu điểm cho đối thủ.
 - **Dink cho tới khi đối thủ trả bổng, rồi mới đập.** Máy dink lâu cũng mất kiên nhẫn và đánh ẩu dần.
-- **Đừng lúc nào cũng giữ hết lực.** Lối chơi đó thua Khoa.
-- **Đổi góc liên tục.** Lộc và Khoa nhớ nếu bạn cứ đánh sâu vào góc, rồi đón trước.
+- **Đừng lúc nào cũng giữ hết lực.** Lối chơi đó thua Six Cau.
+- **2v2: giữ nửa sân của mình.** Vòng xanh dương nhạt là bóng của đồng đội, cứ lo về chỗ.
+- **Đổi góc liên tục.** Lộc, Six Cau và ThinCao nhớ nếu bạn cứ đánh sâu vào góc, rồi đón trước.
 - **Dừng hẳn trước vạch kitchen rồi mới vô-lê.** Nhân vật có đà, buông phím vẫn trượt thêm một đoạn.
 
 ## Cài đặt và xử lý trục trặc
@@ -174,6 +226,9 @@ Nút **Cài đặt** có ở trang chủ và lúc tạm dừng.
 | Báo không mở được đồ họa 3D | Cập nhật trình duyệt và bật tăng tốc đồ họa như trên |
 | Không có tiếng | Bấm vào trang một lần, vì trình duyệt chỉ cho phát tiếng sau lần bấm đầu. Sau đó thử phím `M` |
 | Mở trên điện thoại không chơi được | Game chưa hỗ trợ cảm ứng |
+| Không tìm thấy phòng | Kiểm tra lại ID. Chủ phòng phải còn mở phòng |
+| Không nối được tới chủ phòng | Mạng của một trong hai máy chặn kết nối thẳng. Thử mạng khác |
+| Bản game của hai máy khác nhau | Cả hai bấm `Ctrl + F5` |
 
 ---
 
@@ -197,28 +252,30 @@ Mở địa chỉ hiện ra trong cửa sổ lệnh, thường là http://localh
 | `npm run build` | Kiểm tra kiểu rồi dựng bản chính thức vào `dist/` |
 | `npm run preview` | Xem thử bản vừa dựng |
 
-`npm run build` gộp cả hình, chữ, mã vào đúng một tệp `dist/index.html` nặng khoảng 8 MB. Gửi riêng tệp đó cho bạn bè, bấm đúp là chơi được, không cần mạng.
+`npm run build` gộp cả hình, chữ, mã vào đúng một tệp `dist/index.html` nặng khoảng 8 MB. Gửi riêng tệp đó cho bạn bè, bấm đúp là chơi được. Đấu với máy thì không cần mạng.
 
 ## Đưa lên web
 
 Kho này đã nối với [Vercel](https://vercel.com). Mỗi lần đẩy mã lên nhánh `main`, Vercel tự dựng và cập nhật https://dung-pickle-ball.vercel.app. Không cần tệp cấu hình vì Vercel tự nhận ra Vite.
 
-Muốn đặt ở nơi khác thì chỉ cần tải `dist/index.html` lên bất kỳ chỗ nào chứa được trang tĩnh. Game không có máy chủ riêng, không có tài khoản và không cần biến môi trường.
+Muốn đặt ở nơi khác thì chỉ cần tải `dist/index.html` lên bất kỳ chỗ nào chứa được trang tĩnh. Game không có máy chủ riêng, không có tài khoản và không cần biến môi trường. Chơi online dùng máy chủ công cộng miễn phí của [PeerJS](https://peerjs.com) để hai máy tìm thấy nhau; dịch vụ này ngừng thì chỉ phần online không dùng được.
 
 ## Cấu trúc mã
 
-Vite, TypeScript thuần và [three.js](https://threejs.org). Không dùng framework giao diện hay thư viện vật lý.
+Vite, TypeScript thuần, [three.js](https://threejs.org) và [PeerJS](https://peerjs.com) cho phần online. Không dùng framework giao diện hay thư viện vật lý.
 
 ```
 index.html        khung trang, kiểu chữ, menu, hộp thoại
 src/
   main.ts         vòng lặp chính, nối các phần lại với nhau
-  constants.ts    mọi con số chỉnh được: sân, vật lý, cú đánh, ba đối thủ
+  constants.ts    mọi con số chỉnh được: sân, vật lý, cú đánh, năm nhân vật
   input.ts        bàn phím và chuột -> ý định (Intent)
   ai.ts           máy -> ý định (Intent)
   player.ts       chạy, chuẩn bị cú đánh, chạm bóng, sai số
   physics.ts      bóng bay, nảy, chạm lưới, tính cú đánh, số ngẫu nhiên có seed
-  rules.ts        giao bóng, lỗi, điểm số, thắng thua
+  rules.ts        giao bóng, lỗi, điểm số, thắng thua, phase 2
+  online.ts       trận qua mạng: gửi gì, đoán trước ra sao, chỗ ngồi trong phòng
+  net.ts          tạo phòng, vào phòng, truyền dữ liệu (PeerJS)
   scene.ts        ánh sáng, máy quay, dấu trên sân, vẽ từng khung hình
   arena.ts        sân trường, dán ảnh đã dựng sẵn
   characters.ts   nhân vật, vợt, quần áo
@@ -229,7 +286,8 @@ src/
   synth.ts        tạo mọi âm thanh bằng code
   ui.ts           bảng điểm, chữ hướng dẫn, menu, bảng ?debug
   load.ts         đọc hình và mẫu 3D nhúng sẵn
-  game.test.ts    kiểm thử
+  game.test.ts    kiểm thử luật, vật lý, máy, cân bằng
+  online.test.ts  kiểm thử trận qua mạng có độ trễ
   assets/         hình, mẫu 3D, phông chữ
 cong-cu/          script Python dựng hình ảnh, không cần khi chạy game
 anh/              ảnh dùng trong README
@@ -247,7 +305,7 @@ input.ts ─┐
 ai.ts ────┘
 ```
 
-- **Người và máy như nhau.** `input.ts` và `ai.ts` cùng tạo ra một kiểu `Intent` gồm hướng chạy, điểm ngắm và hai nút chuột.
+- **Người, máy và bạn bè như nhau.** `input.ts`, `ai.ts` và dữ liệu từ mạng cùng tạo ra một kiểu `Intent` gồm hướng chạy, điểm ngắm và hai nút chuột.
 - **Bước cố định.** Mô phỏng chạy 240 bước mỗi giây, tách khỏi tốc độ khung hình, nên máy nhanh hay chậm thì bóng vẫn bay như nhau.
 - **Lặp lại được.** Mọi ngẫu nhiên trong trận đi qua một hàm có seed. Cùng seed và cùng thao tác thì ra cùng kết quả.
 - **Tách khỏi phần vẽ.** `physics`, `player`, `ai`, `rules` không dùng three.js nên kiểm thử được mà không cần trình duyệt.
@@ -261,6 +319,8 @@ stateDiagram-v2
   serve --> rally: giao bóng
   rally --> point: có lỗi
   point --> serve: chưa ai thắng
+  point --> awaken: có ThinCao, một bên vừa tới 6 điểm
+  awaken --> serve: đeo xong
   point --> win: bạn đủ điểm
   point --> lose: máy đủ điểm
   win --> serve: chơi lại
@@ -273,7 +333,9 @@ stateDiagram-v2
 
 **Cú đánh.** Game tính vận tốc để bóng rơi đúng điểm ngắm sau một khoảng thời gian tùy loại cú, nâng nhẹ đường bóng nếu sắp vướng lưới, rồi cộng sai số. Phần nâng này có giới hạn, nên bóng thấp đánh hết lực vẫn vướng lưới.
 
-**Máy.** Chờ hết thời gian phản xạ, đoán đường bóng, chọn chỗ đón, chọn cú rồi bấm nút. Ba đối thủ chỉ khác nhau ở các con số trong `LEVELS`.
+**Máy.** Chờ hết thời gian phản xạ, đoán đường bóng, chọn chỗ đón, chọn cú rồi bấm nút. Các nhân vật chỉ khác nhau ở các con số trong `LEVELS`. Ở 2v2, hai người cùng đội chia bóng theo ai tới chỗ đón dễ hơn (`claim` trong `ai.ts`).
+
+**Online.** Trình duyệt của chủ phòng chạy trận thật. Khách gửi `Intent` lên và nhận trạng thái trận về 30 lần mỗi giây. Vì mô phỏng lặp lại được, máy khách chạy tiếp từ trạng thái vừa nhận tới hiện tại bằng đúng bộ luật đó, nên khách bấm là thấy nhân vật mình chạy và đánh ngay dù mạng trễ. Người chơi nào cũng thấy mình ở nửa sân gần: `seenFrom` trong `online.ts` xoay trận theo chỗ ngồi.
 
 ## Chỉnh số
 
@@ -281,7 +343,7 @@ Thêm `?debug` vào cuối địa chỉ để mở bảng chỉnh trực tiếp 
 
 Các số chỉnh ở đây mất khi tải lại trang. Muốn giữ thì bấm **Sao chép các số hiện tại**, sửa vào `C` và `LEVELS` trong `src/constants.ts`, rồi chạy `npm test`.
 
-Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho cả bạn lẫn máy, còn `LEVELS` chỉ áp dụng cho đối thủ:
+Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho cả bạn lẫn máy, còn `LEVELS` chỉ áp dụng cho nhân vật do máy điều khiển:
 
 | Số | Hiện tại | Tăng lên thì |
 | --- | --- | --- |
@@ -292,15 +354,20 @@ Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho
 | `C.popup` | 2 m/s | Bị ép thì bóng bổng hơn |
 | `LEVELS[…].reaction` | 0,19 tới 0,34 giây | Đối thủ phản xạ chậm hơn |
 | `LEVELS[…].error` | 1,6 tới 3,2 | Đối thủ đánh lệch nhiều hơn |
+| `PHASE2.score` | 6 | ThinCao vào phase 2 muộn hơn |
 | `WIN.score` | 11 | Trận dài hơn |
+
+Chơi online thì mọi người phải dùng cùng một bộ số. Đổi số rồi đưa lên web thì tăng `VERSION` trong `src/net.ts`, để người còn mở bản cũ được nhắc tải lại.
 
 ## Kiểm thử
 
-`npm test` chạy 23 bài kiểm tra trong khoảng 15 giây:
+`npm test` chạy 33 bài kiểm tra trong khoảng 15 giây:
 
 - **Vật lý:** độ nảy đúng chuẩn, bóng không xuyên lưới, cú đánh rơi gần điểm ngắm.
 - **Điều khiển:** nhấn nhanh, giữ, chuột phải ra đúng cú; một lần bấm chỉ tính một cú.
 - **Luật:** giao bóng, hai lần nảy, kitchen, chạm vạch, điều kiện thắng.
+- **2v2 và phase 2:** thứ tự giao và đỡ, chia bóng, trận nào cũng kết thúc, ThinCao mạnh lên đúng lúc.
+- **Online:** khách ở mọi chỗ đánh được khi mạng trễ 60 ms mỗi chiều, hai bên khớp tỉ số, gói dữ liệu hỏng bị loại, đổi chỗ và rời phòng.
 - **Đồ họa:** tự hạ và nâng mức hình.
 - **Cân bằng:** cho máy đấu máy để chắc rằng mức khó hơn thật sự khó hơn, dink kiên nhẫn và đánh mạnh đúng lúc đều thắng được, còn lúc nào cũng đánh hết lực thì thua mức Khó.
 
@@ -326,11 +393,11 @@ Script cần phông Inter ở `/usr/share/fonts/opentype/inter` (trên Ubuntu c�
 python cong-cu/dung-nguoi.py <thư mục data của repo makehuman> <thư mục data của gói makehuman-data> <thư mục ra>
 ```
 
-Màu áo, kính, kiểu tóc, dáng người, và việc mặc sơ mi hay áo phông của từng đối thủ nằm ở `RIVALS` trong `src/scene.ts`, sửa ở đó không phải dựng lại gì.
+Màu áo, kính, kiểu tóc, dáng người, và việc mặc sơ mi hay áo phông của từng nhân vật nằm ở `LOOKS` trong `src/scene.ts`, sửa ở đó không phải dựng lại gì.
 
 ## Giới hạn hiện tại
 
-- Chỉ có đánh đơn với máy. Chưa có đánh đôi và chơi qua mạng.
+- Chơi online phụ thuộc máy chủ công cộng của PeerJS và kết nối thẳng giữa các máy, nên có mạng sẽ không vào được phòng. Không có danh sách phòng hay ghép người lạ.
 - Chỉ chơi được bằng chuột và bàn phím.
 - Không lưu kết quả hay cài đặt giữa các lần mở.
 - Chưa có độ xoáy và nhạc nền.
@@ -343,6 +410,7 @@ Màu áo, kính, kiểu tóc, dáng người, và việc mặc sơ mi hay áo ph
 | --- | --- | --- |
 | Cơ thể nhân vật | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 1.0 |
 | Phông tiêu đề Kanit | [cadsondemak/kanit](https://github.com/cadsondemak/kanit) | SIL Open Font License 1.1 |
+| Chơi online | [PeerJS](https://github.com/peers/peerjs) | MIT |
 | Đồ họa 3D | [three.js](https://github.com/mrdoob/three.js) | MIT |
 | Phong cảnh | Dựng bằng code trong Blender, xem `cong-cu/` | Của dự án này |
 | Âm thanh | Tạo bằng code lúc chạy, xem `src/synth.ts` | Của dự án này |

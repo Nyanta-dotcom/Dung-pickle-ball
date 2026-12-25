@@ -169,6 +169,18 @@ export function chime(r: Random) {
   return finish(out, 0.3);
 }
 
+/** Tiếng gầm trầm dâng lên rồi cồng đánh một tiếng, lúc trùm vào phase 2. */
+export function omen(r: Random) {
+  const out = buffer(3.6);
+  grit(out, 70, 1.4, 1.1, 1.9, 0.5, r);
+  grit(out, 240, 3, 0.35, 1.9, 0.3, r);
+  const gong = buffer(1.6);
+  ring(gong, [[98, 1, 0.9], [147, 0.7, 0.7], [208, 0.5, 0.5], [311, 0.35, 0.35], [523, 0.18, 0.2]], 0.004, r);
+  const start = Math.floor(1.95 * RATE);
+  for (let i = 0; i < gong.length; i++) out[start + i] += gong[i] * 1.4;
+  return finish(out, 0.7, 1.4);
+}
+
 /** Vỗ tay: hàng trăm tiếng vỗ riêng lẻ chồng lên nhau, đông dần rồi thưa. */
 export function applause(r: Random, seconds: number, people: number) {
   const out = buffer(seconds);

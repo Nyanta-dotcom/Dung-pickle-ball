@@ -51,28 +51,40 @@ export const SLIDE = 0.4; // giây sau cú vô-lê mà chân vẫn không đư�
 export const POINT = { time: 2, walk: 0.6 }; // nghỉ giữa hai pha, và lúc bắt đầu đi về chỗ (từ đó bấm chuột để bỏ qua)
 export const WIN = { score: 11, lead: 2 };
 
-/** Ba đối thủ chỉ khác nhau ở đây. Người mới: đánh bừa. Người đỡ dai: đứng cuối sân, hay lốp. Người lên lưới: dink rồi chờ đập. */
-export const LEVELS = [
+/** Trùm vào phase 2 khi một đội chạm từng này điểm; giây cho cảnh chuyển phase. */
+export const PHASE2 = { score: 6, time: 4 };
+
+export type Level = {
+  name: string; // mức khó
+  who: string;
+  short: string; // tên gọn, dùng khi đánh đôi
+  nick?: string; // biệt danh
+  style: string;
+  reaction: number; // giây
+  speed: number; // lần tốc độ chạy của người chơi
+  error: number; // lần sai số của người chơi
+  timing: number; // giây, vung lệch nhịp tối đa
+  dink: number; // 0-1, thích dink hay đánh mạnh
+  lob: number; // 0-1, hay lốp
+  net: number; // 0-1, hay theo lên lưới
+  power: number; // 0-1, thường giữ lực tới đâu
+  serve: number; // 0-1, lực giao bóng
+  place: number; // 0-1, hay đánh vào chỗ trống tới mức nào
+  read: number; // 0-1, đoán góc mà người chơi hay đánh
+  eye: number; // mét, nhìn nhầm chỗ bóng rơi tối đa
+  feet: number; // mét, đứng lấn về phía kitchen tối đa khi vô-lê
+  patience: number; // số cú trong pha trước khi bắt đầu nôn nóng
+  phase2?: Partial<Level>; // các số đổi khi vào phase 2
+};
+/** Năm nhân vật, ai cũng chọn được. Khi máy điều khiển thì họ chỉ khác nhau ở đây: Phú đánh bừa, Lộc đứng cuối sân đỡ dai và hay lốp, Six Cau lên lưới chờ đập, ThinCao là trùm có hai phase. */
+export const LEVELS: Level[] = [
+  { name: 'Dễ', who: 'Phú Bình Định', short: 'Phú', style: 'gáy to, đánh gà', reaction: 0.34, speed: 0.74, error: 3.2, timing: 0.28, dink: 0.3, lob: 0.08, net: 0.5, power: 0.3, serve: 0.25, place: 0.15, read: 0.1, eye: 0.45, feet: 0.35, patience: 6 },
+  { name: 'Vừa', who: 'Lộc Vua Gacha', short: 'Lộc', style: 'gacha đến chết', reaction: 0.26, speed: 1, error: 2.1, timing: 0.18, dink: 0.35, lob: 0.3, net: 0.25, power: 0.4, serve: 0.45, place: 0.4, read: 0.9, eye: 0.25, feet: 0.2, patience: 10 },
+  { name: 'Khó', who: 'Six Cau', short: 'Six Cau', nick: 'trùm thịt chó', style: 'tâm theo thánh, mồm theo chó', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.65, lob: 0.06, net: 1, power: 0.6, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 8 },
   {
-    name: 'Dễ',
-    who: 'Phú Bình Định',
-    style: 'gáy to, đánh gà',
-    reaction: 0.34, // giây
-    speed: 0.74, // lần tốc độ chạy của người chơi
-    error: 3.2, // lần sai số của người chơi
-    timing: 0.28, // giây, vung lệch nhịp tối đa
-    dink: 0.3, // 0-1, thích dink hay đánh mạnh
-    lob: 0.08, // 0-1, hay lốp
-    net: 0.5, // 0-1, hay theo lên lưới
-    power: 0.3, // 0-1, thường giữ lực tới đâu
-    serve: 0.25, // 0-1, lực giao bóng
-    place: 0.15, // 0-1, hay đánh vào chỗ trống tới mức nào
-    read: 0.1, // 0-1, đoán góc mà người chơi hay đánh
-    eye: 0.45, // mét, nhìn nhầm chỗ bóng rơi tối đa
-    feet: 0.35, // mét, đứng lấn về phía kitchen tối đa khi vô-lê
-    patience: 6, // số cú trong pha trước khi bắt đầu nôn nóng
+    name: 'Trùm', who: 'ThinCao', short: 'ThinCao', nick: 'ThinOSU', style: 'tôi cằm nhọn 1 mình', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.55, lob: 0.12, net: 0.9, power: 0.55, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 9,
+    phase2: { reaction: 0.16, speed: 1.08, error: 1.35, timing: 0.1, net: 1, power: 0.75, serve: 0.8, place: 0.9, read: 1, eye: 0.04, feet: 0.03 },
   },
-  { name: 'Vừa', who: 'Lộc Vua Gacha', style: 'gacha đến chết', reaction: 0.26, speed: 1, error: 2.1, timing: 0.18, dink: 0.35, lob: 0.3, net: 0.25, power: 0.4, serve: 0.45, place: 0.4, read: 0.9, eye: 0.25, feet: 0.2, patience: 10 },
-  { name: 'Khó', who: 'Khoa', style: 'lên lưới, chờ bóng bổng để đập', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.65, lob: 0.06, net: 1, power: 0.6, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 8 },
+  { name: 'Dễ', who: 'Tân Binh', short: 'Tân Binh', style: 'mới cầm vợt, đánh đều tay', reaction: 0.32, speed: 0.85, error: 2.8, timing: 0.25, dink: 0.5, lob: 0.12, net: 0.4, power: 0.35, serve: 0.3, place: 0.2, read: 0.3, eye: 0.35, feet: 0.3, patience: 8 },
 ];
-export type Level = (typeof LEVELS)[number];
+export const ME = LEVELS.length - 1; // nhân vật mặc định của người chơi

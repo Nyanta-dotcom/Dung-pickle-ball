@@ -5,25 +5,31 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { canvasTexture, createArena, SUN } from './arena.ts';
 import { createPerson, type Look } from './characters.ts';
-import { BALL_R, C, CHARGE, COURT, HIT_Y, SERVE } from './constants.ts';
+import { BALL_R, C, CHARGE, COURT, HIT_Y, ME, SERVE } from './constants.ts';
 import { createEffects } from './effects.ts';
-import { clamp, predictPath, sign, type GameEvent, type Sample, type Side, type Vec } from './physics.ts';
+import { clamp, predictPath, sign, teamOf, type GameEvent, type Sample, type Side, type Vec } from './physics.ts';
 import { atHand, canHit, gapTo, inKitchen, landsIn, type Intent, type Player } from './player.ts';
 import { createGovernor, LEVELS, START_LEVEL } from './quality.ts';
 import { serveAim, type Game } from './rules.ts';
 import type { View } from './stroke.ts';
 
 const BALL_SCALE = 1.4; // vẽ bóng to hơn thật cho dễ nhìn, và càng xa máy quay càng to thêm
-const ME: Look = { shirt: '#d3d0de', accent: 0xffc928, tie: true, cut: 'hair', hair: '#ffffff', pale: true };
-/** Ba đối thủ theo từng mức khó. */
-const RIVALS: Look[] = [
-  { shirt: '#dedcda', accent: 0x2fbf71, tie: false, cut: 'short', hair: new THREE.Color(2.4, 1.75, 1.35), pale: false, tee: true },
+/** Vẻ ngoài của từng nhân vật, cùng thứ tự với LEVELS trong constants.ts. */
+const LOOKS: Look[] = [
+  { shirt: '#dedcda', accent: 0x2fbf71, tie: false, cut: 'short', hair: new THREE.Color(2.4, 1.75, 1.35), pale: false, tee: 'rim' },
   { shirt: '#d6d6e0', accent: 0x3a6bff, tie: true, cut: 'crop', hair: new THREE.Color(1.25, 1.3, 1.5), pale: true, glasses: true, plump: 1 },
-  { shirt: '#5fb0ff', accent: 0xe5262f, tie: false, cut: 'hair', hair: '#ffffff', pale: false },
+  { shirt: '#dfe0e2', accent: 0xe5262f, tie: false, cut: 'crop', hair: '#ffffff', pale: false, tee: 'plain', shoes: '#3a3a40', plump: -0.4 },
+  { shirt: '#b9aee6', accent: 0x9b5cff, tie: false, cut: 'short', hair: '#ffffff', pale: true, glasses: true, chin: 1 },
+  { shirt: '#d3d0de', accent: 0xffc928, tie: true, cut: 'hair', hair: '#ffffff', pale: true },
 ];
 const OUT = 0xff4030; // màu dấu rơi khi bóng sẽ ra ngoài
-/** Chỗ đứng ở trang chủ và ở màn chọn đối thủ. */
-const STAGE = { home: { x: 1.1, z: 7.2 }, versus: [{ x: 0.55, z: 7.1 }, { x: 1.85, z: 7.1 }] };
+const MATE = 0x9fd0ff; // màu dấu rơi khi bóng của đồng đội
+/** Chỗ đứng ngoài trận theo số người đang đứng: một người, hai người, hay đủ hai đội (người chơi và đồng đội bên trái). */
+const STAGE: Record<number, { x: number; z: number }[]> = {
+  1: [{ x: 1.1, z: 7.2 }],
+  2: [{ x: 0.55, z: 7.1 }, { x: 1.85, z: 7.1 }],
+  4: [{ x: 0.45, z: 6 }, { x: 2.15, z: 6 }, { x: 1.15, z: 5.5 }, { x: 2.85, z: 5.5 }],
+};
 const makeView = (): View => ({
   x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, serve: false, offer: false, over: false, happy: false, calm: false, mood: 0,
 });
@@ -114,11 +120,11 @@ export async function createScene(canvas: HTMLCanvasElement) {
   aim.children.forEach((c, i) => (c.renderOrder = i ? 2 : 3));
   aim.renderOrder = landing.renderOrder = 3;
 
-  const people = await Promise.all([createPerson(ME), createPerson(RIVALS[0])]);
+  const worn = [ME, 0, 1, 2]; // mỗi người đang mang vẻ ngoài của nhân vật nào
+  const people = await Promise.all(worn.map((c) => createPerson(LOOKS[c])));
   const views = people.map(makeView);
-  let rival = 0;
-  let versus = false; // đang ở màn chọn đối thủ
-  let chosenAt = -Infinity;
+  let stage = [ME]; // những nhân vật đứng ở trang chủ và ở các màn chọn
+  const chosenAt = people.map(() => -Infinity);
   scene.add(...people.map((p) => p.root));
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
@@ -211,24 +217,37 @@ export async function createScene(canvas: HTMLCanvasElement) {
     return last;
   }
 
-  function drawPerson(g: Game, side: Side, dt: number) {
+  function drawPerson(g: Game, i: number, dt: number) {
     const w = g.world;
-    const p = w.players[side];
-    const v = views[side];
-    if (g.state === 'menu' && (side === 0 || versus)) {
-      // Trang chủ: đứng gần máy quay, quay mặt lại. Đối thủ vừa được chọn thì ra oai một chút.
-      const entering = side === 1 && performance.now() - chosenAt < 1300;
-      Object.assign(v, versus ? STAGE.versus[side] : STAGE.home, { vx: 0, vz: 0, contact: null, left: 9, serve: false, ready: false, offer: false, charge: 0, over: entering, happy: true, calm: side === 0, mood: g.level });
+    const v = views[i];
+    const still = { vx: 0, vz: 0, contact: null, left: 9, serve: false, ready: false, offer: false, charge: 0 };
+    if (g.state === 'menu') {
+      // Ngoài trận: đứng gần máy quay, quay mặt lại. Người vừa được chọn thì ra oai một chút.
+      const entering = performance.now() - chosenAt[i] < 1300;
+      Object.assign(v, STAGE[stage.length][i], still, { over: entering, happy: true, calm: !entering, mood: stage[i] });
       Object.assign(v.ball, { x: eye.x, y: eye.y, z: eye.z });
-      people[side].update(v, dt, false);
+      people[i].setAwake(0);
+      people[i].update(v, dt, false);
+      return;
+    }
+    const p = w.players[i];
+    const side = teamOf(i);
+    const rising = g.state === 'awaken' && g.awake === i;
+    people[i].setAwake(rising ? clamp((g.timer - 0.9) / 1.5, 0, 1) : g.awake === i ? 1 : 0);
+    if (rising) {
+      // Vào phase 2: quay mặt về máy quay, báu vật rơi xuống ngực, rồi giơ vợt.
+      const armed = g.timer > 2.3;
+      Object.assign(v, { x: p.pos.x, z: p.pos.z }, still, { over: armed, happy: true, calm: !armed, mood: 2 });
+      Object.assign(v.ball, { x: eye.x, y: eye.y, z: eye.z });
+      people[i].update(v, dt, false);
       return;
     }
     v.calm = false;
     const s = -sign(side);
     Object.assign(v, { x: p.pos.x * s, z: p.pos.z * s, vx: p.vel.x * s, vz: p.vel.z * s });
     turn(v.ball, w.ball.pos, side);
-    const serving = g.state === 'serve' && w.server === side;
-    const c = w.live && w.lastHit !== side ? findContact(p, side, w.hits <= 2) : null;
+    const serving = g.state === 'serve' && w.server === i;
+    const c = w.live && w.lastHit !== side && (w.hits > 1 || w.taker === i) ? findContact(p, side, w.hits <= 2) : null;
     const at = serving && g.toss ? w.ball.pos : c?.pos;
     v.contact = at ? turn(v.contact ?? { x: 0, y: 0, z: 0 }, at, side) : null;
     v.left = serving ? SERVE.toss - g.toss : c ? c.time - age : 9;
@@ -238,21 +257,22 @@ export async function createScene(canvas: HTMLCanvasElement) {
     v.charge = serving && g.toss ? g.force : Math.min(1, p.shot?.power || p.held / CHARGE);
     v.over = (g.state === 'point' && g.timer > 0.3) || g.state === 'win' || g.state === 'lose';
     v.happy = g.loser !== side;
-    v.mood = g.score[0] + g.score[1] * 2 + side;
-    people[side].update(v, dt, side === 0);
+    v.mood = g.score[0] + g.score[1] * 2 + i;
+    people[i].update(v, dt, side === 0);
   }
 
   return {
     software,
-    /** Số bước chân mỗi bên đã đặt xuống. */
-    steps: (side: Side) => people[side].steps,
+    /** Số bước chân từng người đã đặt xuống. */
+    steps: (i: number) => people[i].steps,
     /** Bóng đang bay tới sẽ ra ngoài. */
     get out() {
       return landing.visible && landing.material.color.getHex() === OUT;
     },
-    versus(on: boolean) {
-      versus = on;
-      chosenAt = performance.now();
+    /** Những nhân vật đứng ngoài trận, theo thứ tự chỗ trong trận. Người mới đổi thì ra oai. */
+    show(next: number[]) {
+      if (next.length > 1) next.forEach((c, i) => c !== stage[i] && (chosenAt[i] = performance.now()));
+      stage = next;
     },
     /** null: tự chọn nấc theo độ mượt. */
     setQuality(choice: number | null) {
@@ -265,7 +285,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
         effects.onEvent(e, g.world.ball.pos);
         if (e.type === 'net') pathId = -1;
         if (e.type !== 'hit') continue;
-        const v = views[e.side];
+        const v = views[e.by];
         v.hits++;
         v.force = e.speed;
         turn(v.hitAt, g.world.ball.pos, e.side);
@@ -275,10 +295,11 @@ export async function createScene(canvas: HTMLCanvasElement) {
     draw(g: Game, intent: Intent, dt: number, realDt: number) {
       const next = auto ? govern(level, realDt) : level;
       if (next !== level) setLevel(next);
-      if (rival !== g.level) {
-        people[1].setLook(RIVALS[(rival = g.level)]);
-        chosenAt = performance.now();
-      }
+      const cast = g.state === 'menu' ? stage : g.cast;
+      people.forEach((p, i) => {
+        p.root.visible = i < cast.length;
+        if (p.root.visible && worn[i] !== cast[i]) p.setLook(LOOKS[(worn[i] = cast[i])]);
+      });
       const w = g.world;
       const me = w.players[0];
       const { pos } = w.ball;
@@ -289,9 +310,8 @@ export async function createScene(canvas: HTMLCanvasElement) {
         path = predictPath(w.ball);
         age = 0;
       }
-      drawPerson(g, 0, dt);
-      drawPerson(g, 1, dt);
-      const holding = g.state === 'serve' || g.state === 'menu';
+      cast.forEach((_, i) => drawPerson(g, i, dt));
+      const holding = g.state === 'serve' || g.state === 'menu' || g.state === 'awaken';
       if (holding) effects.clear(pos);
       const shake = effects.update(pos, dt, !holding);
 
@@ -300,19 +320,19 @@ export async function createScene(canvas: HTMLCanvasElement) {
       ball.rotation.z -= (w.ball.vel.x / BALL_R) * dt * 0.25;
       const grow = clamp(eye.distanceTo(ball.position) / 9, 1, 1.75);
       ball.scale.setScalar(BALL_SCALE * grow);
-      ball.visible = shadow.visible = g.state !== 'menu';
+      ball.visible = shadow.visible = g.state !== 'menu' && g.state !== 'awaken';
       ghost.visible = w.live; // bóng còn trên tay thì khuất là đúng
       shadow.position.set(pos.x, 0.022, pos.z);
       shadow.scale.setScalar(grow + pos.y * 0.35);
 
-      // Chỗ bóng sẽ nảy bên người chơi: vàng là trong sân, đỏ là ra ngoài (cứ để bóng đi).
+      // Chỗ bóng sẽ nảy bên người chơi: vàng là bóng của mình, xanh là của đồng đội, đỏ là ra ngoài (cứ để bóng đi).
       const fall = w.live && w.lastHit === 1 && w.bounces === 0 ? path.find((s) => s.bounces === 1) : null;
       const land = fall?.pos;
       landing.visible = !!land && land.z > 0;
       if (land) {
         landing.scale.setScalar(1 + clamp(fall!.time - age, 0, 1) * 1.5); // vòng khép dần theo lúc bóng rơi
         landing.position.set(land.x, 0.02, land.z);
-        landing.material.color.set(landsIn(w, land.x, land.z) ? 0xffdf3f : OUT);
+        landing.material.color.set(!landsIn(w, land.x, land.z) ? OUT : w.taker === 0 ? 0xffdf3f : MATE);
       }
       const target = g.state === 'serve' && w.server === 0 ? serveAim(w, intent.aim) : intent.aim;
       aim.visible = g.state === 'serve' || g.state === 'rally' || g.state === 'point';
@@ -320,7 +340,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
       aim.scale.setScalar(clamp((eye.z - target.z) / 10, 1, 1.7)); // ở xa thì to hơn cho dễ thấy
       aim.material.color.set(target.z > -COURT.kitchen ? 0x8dff9a : 0xff9a2e); // xanh lá: đang ngắm vào kitchen
       const now = canHit(w, 0);
-      reach.visible = g.state !== 'menu';
+      reach.visible = g.state !== 'menu' && g.state !== 'awaken';
       reach.position.set(me.pos.x, 0.018, me.pos.z);
       reach.scale.setScalar(C.reach);
       reach.material.color.set(now ? 0x6dff4a : 0xffffff);
@@ -329,12 +349,15 @@ export async function createScene(canvas: HTMLCanvasElement) {
 
       const t = performance.now();
       const menu = g.state === 'menu';
-      const k = 1 - Math.exp(-dt * (menu ? 4 : 7));
+      const star = g.state === 'awaken' ? w.players[g.awake].pos : null; // máy quay lại gần trùm lúc vào phase 2
+      const k = 1 - Math.exp(-dt * (menu ? 4 : star ? 3.2 : 7));
       // Trang chủ: máy quay thấp và gần, nhân vật ở nửa phải, tòa nhà phía sau.
-      if (menu) goal.set(Math.sin(t * 0.0002) * 0.12, 1.4, versus ? 10.8 : 9.75);
+      if (menu) goal.set(Math.sin(t * 0.0002) * 0.12, 1.4, stage.length > 1 ? 10.8 : 9.75);
+      else if (star) goal.set(star.x + Math.sin(g.timer * 0.5 - 0.6) * 0.5, 1.45, star.z + 2.2);
       else goal.set(me.pos.x * 0.8, 4, Math.max(me.pos.z, 3.2) + 5.1);
       eye.lerp(goal, k);
       if (menu) goal.set(eye.x * 0.4, 1.7, eye.z - 14);
+      else if (star) goal.set(star.x, 1.3, star.z);
       // Nhìn chếch theo bóng, và ngước lên khi bóng bổng.
       else goal.set(eye.x * 0.8 + pos.x * (pos.z > 0 ? 0.29 : 0.18), Math.max(0, pos.y - 2.4) * (pos.z > -6 ? 1.1 : 0.66), eye.z - 14);
       look.lerp(goal, k);

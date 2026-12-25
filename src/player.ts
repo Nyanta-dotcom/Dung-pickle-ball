@@ -1,5 +1,5 @@
 import { ARMED, BALL_R, C, CHARGE, COURT, FLIGHT_DIST, FOOT_R, HIT_Y, HOME, LINE, STEP, TAP } from './constants.ts';
-import { clamp, inCourt, lerp, random, sign, solveShot, type Ball, type Flaw, type GameEvent, type Kind, type Point, type Side, type Vec } from './physics.ts';
+import { clamp, inCourt, lerp, random, sign, solveShot, teamOf, type Ball, type Flaw, type GameEvent, type Kind, type Point, type Side, type Vec } from './physics.ts';
 
 /** Ý định của người chơi hoặc máy. Hai bên dùng chung kiểu này, nên máy không làm được gì hơn người. */
 export type Intent = {
@@ -22,19 +22,21 @@ export type Player = {
 };
 export type World = {
   ball: Ball;
-  players: [Player, Player];
+  players: Player[]; // 2 hoặc 4 người, đội của từng người theo teamOf
   lastHit: Side;
+  hitter: number; // người đánh cú cuối
+  taker: number; // người bên kia sẽ đỡ cú đó: cú giao thì theo luật, các cú sau thì ai tiện hơn
   hitId: number; // tăng sau mỗi cú đánh
   hits: number; // số cú đánh trong pha, kể cả cú giao
   bounces: number; // số lần nảy từ cú đánh cuối
-  server: Side;
+  server: number;
   box: number; // ô nhận giao nằm bên x dương (1) hay âm (-1)
   live: boolean; // false: pha đã xong, vợt không chạm được bóng
   seed: number;
 };
 
 export const makePlayer = (side: Side): Player => ({
-  pos: { x: 0, z: sign(side) * HOME.back }, vel: { x: 0, z: 0 }, held: 0, lobbing: false, shot: null, gap: Infinity, speed: 1, error: 1,
+  pos: { x: 0, z: sign(side) * HOME.back }, vel: { x: 0, z: 0 }, held: 0, lobbing: false, shot: null, gap: 99, speed: 1, error: 1,
 });
 
 export const inKitchen = (p: Player) => Math.abs(p.pos.z) - FOOT_R <= COURT.kitchen && Math.abs(p.pos.x) - FOOT_R <= COURT.halfW;
@@ -44,9 +46,9 @@ export const mustWait = (w: World, side: Side) => w.live && w.lastHit !== side &
 /** Chỗ này có tính là trong không. Cú giao phải vào ô chéo và không được chạm vạch kitchen. */
 export const landsIn = (w: World, x: number, z: number) =>
   inCourt(x, z) && (w.hits !== 1 || (Math.abs(z) > COURT.kitchen + BALL_R && x * w.box >= -LINE / 2 - BALL_R));
-/** Bóng đang ở bên mình, trong tầm với, và tới lượt mình đánh. */
-export const canHit = (w: World, side: Side) =>
-  w.live && w.lastHit !== side && !mustWait(w, side) && w.bounces < 2 && w.ball.pos.z * sign(side) > 0 && w.ball.pos.y > HIT_Y.min && w.ball.pos.y < HIT_Y.max && gapTo(w.players[side], w.ball.pos) < C.reach;
+/** Bóng đang ở bên mình, trong tầm với, và tới lượt mình đánh. Cú giao chỉ người nhận giao được đỡ. */
+export const canHit = (w: World, i: number, side = teamOf(i)) =>
+  w.live && w.lastHit !== side && (w.hits > 1 || w.taker === i) && !mustWait(w, side) && w.bounces < 2 && w.ball.pos.z * sign(side) > 0 && w.ball.pos.y > HIT_Y.min && w.ball.pos.y < HIT_Y.max && gapTo(w.players[i], w.ball.pos) < C.reach;
 
 /** Bóng đã ngang tầm vợt, phía trước ngực một chút: lúc đẹp nhất để đánh. */
 export const atHand = (p: Player, side: Side, ball: Vec) => (p.pos.z - ball.z) * sign(side) < 0.4;
@@ -113,8 +115,9 @@ export function planShot(from: Vec, aim: Point, kind: Kind, power: number): { ve
 const ERROR = { dink: 'errorDink', drive: 'errorDrive', lob: 'errorLob' } as const;
 const wobble = (w: World) => random(w) + random(w) + random(w) - 1.5; // gần giống phân bố chuông, trong khoảng -1,5 tới 1,5
 
-export function strike(w: World, side: Side, aim: Point, events: GameEvent[]) {
-  const p = w.players[side];
+export function strike(w: World, i: number, aim: Point, events: GameEvent[]) {
+  const p = w.players[i];
+  const side = teamOf(i);
   const { kind, power, age } = p.shot!;
   const { pos, vel } = w.ball;
   const shot = planShot(pos, aim, kind, power);
@@ -137,26 +140,28 @@ export function strike(w: World, side: Side, aim: Point, events: GameEvent[]) {
   const time = Math.hypot(aim.x - pos.x, aim.z - pos.z) / Math.hypot(shot.vel.x, shot.vel.z);
   const slow = 1 / (1 + (2 * lift) / (C.gravity * time));
   Object.assign(vel, {
-    x: shot.vel.x * slow + wobble(w) * spread,
+    x: shot.vel.x * slow + wobble(w) * spread * sign(side), // lệch theo hướng của người đánh, để hai bên lưới nhìn trận như nhau
     y: shot.vel.y + lift + wobble(w) * spread,
-    z: shot.vel.z * slow + wobble(w) * spread,
+    z: shot.vel.z * slow + wobble(w) * spread * sign(side),
   });
-  events.push({ type: 'hit', side, kind, speed: Math.hypot(vel.x, vel.y, vel.z), volley: w.hits > 0 && w.bounces === 0, flaw: worst[1] > 0.7 ? worst[0] : null });
+  events.push({ type: 'hit', side, by: i, kind, speed: Math.hypot(vel.x, vel.y, vel.z), volley: w.hits > 0 && w.bounces === 0, flaw: worst[1] > 0.7 ? worst[0] : null });
   p.shot = null;
   w.lastHit = side;
+  w.hitter = i;
   w.hitId++;
   w.hits++;
   w.bounces = 0;
 }
 
 /** Chạy, rồi vung nếu đang sẵn sàng. Vợt chờ bóng tới ngang tầm tay mới vung, không với ngay khi bóng vừa vào tầm. */
-export function stepPlayer(w: World, side: Side, i: Intent, events: GameEvent[]) {
-  const p = w.players[side];
-  move(p, side, i.move);
-  arm(p, i);
+export function stepPlayer(w: World, i: number, wish: Intent, events: GameEvent[]) {
+  const p = w.players[i];
+  const side = teamOf(i);
+  move(p, side, wish.move);
+  arm(p, wish);
   const gap = gapTo(p, w.ball.pos);
   const leaving = gap >= p.gap || atHand(p, side, w.ball.pos) || (p.shot !== null && p.shot.age > ARMED - STEP * 2);
   p.gap = gap;
-  if (!p.shot || !canHit(w, side) || !leaving) return;
-  strike(w, side, i.aim, events);
+  if (!p.shot || !canHit(w, i) || !leaving) return;
+  strike(w, i, wish.aim, events);
 }

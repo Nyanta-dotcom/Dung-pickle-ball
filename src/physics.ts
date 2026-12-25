@@ -2,7 +2,7 @@ import { BALL_R, C, COURT, NET_CLEAR, STEP } from './constants.ts';
 
 export type Vec = { x: number; y: number; z: number };
 export type Point = { x: number; z: number };
-/** 0 = người chơi (z > 0), 1 = máy (z < 0). */
+/** 0 = đội của người chơi (z > 0), 1 = đội bên kia lưới (z < 0). */
 export type Side = 0 | 1;
 export type Ball = { pos: Vec; vel: Vec };
 export type Kind = 'dink' | 'drive' | 'lob';
@@ -10,11 +10,13 @@ export type Flaw = 'early' | 'late' | 'far' | 'run' | 'fast' | 'force';
 export type GameEvent =
   | { type: 'bounce'; side: Side; x: number; z: number; speed: number }
   | { type: 'net'; side: Side; speed: number }
-  /** volley: đánh khi bóng chưa nảy. flaw: lý do chính khiến cú đánh kém chính xác. */
-  | { type: 'hit'; side: Side; kind: Kind; speed: number; volley: boolean; flaw: Flaw | null };
+  /** by: người đánh. volley: đánh khi bóng chưa nảy. flaw: lý do chính khiến cú đánh kém chính xác. */
+  | { type: 'hit'; side: Side; by: number; kind: Kind; speed: number; volley: boolean; flaw: Flaw | null };
 
 export const sign = (side: Side) => (side === 0 ? 1 : -1);
 export const other = (side: Side): Side => (side === 0 ? 1 : 0);
+/** Người thứ i thuộc đội nào: 0 và 2 một đội, 1 và 3 một đội. Đánh đơn chỉ có 0 và 1. */
+export const teamOf = (i: number) => (i % 2) as Side;
 export const sideOf = (z: number): Side => (z >= 0 ? 0 : 1);
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

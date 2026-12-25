@@ -1,5 +1,5 @@
 import { clamp, type GameEvent } from './physics.ts';
-import { applause, campus, chime, courtBounce, echo, footstep, netBrush, paddleHit, RATE, voices, type Tier } from './synth.ts';
+import { applause, campus, chime, courtBounce, echo, footstep, netBrush, omen, paddleHit, RATE, voices, type Tier } from './synth.ts';
 
 /** Lực đánh chọn mức tiếng: dink nhẹ, đánh mạnh to và có tiếng nổ. */
 const tierOf = (speed: number): Tier => (speed >= 16 ? 3 : speed >= 11.5 ? 2 : speed >= 7.5 ? 1 : 0);
@@ -10,7 +10,7 @@ export function createAudio() {
   let master: GainNode;
   let room: ConvolverNode;
   let muted = false;
-  let bank: { hit: AudioBuffer[][]; bounce: AudioBuffer[][]; net: AudioBuffer[]; point: AudioBuffer[]; step: AudioBuffer[]; groan: AudioBuffer[]; cheer: AudioBuffer[]; clap: AudioBuffer[] };
+  let bank: { hit: AudioBuffer[][]; bounce: AudioBuffer[][]; net: AudioBuffer[]; point: AudioBuffer[]; step: AudioBuffer[]; omen: AudioBuffer[]; groan: AudioBuffer[]; cheer: AudioBuffer[]; clap: AudioBuffer[] };
 
   /** Trình duyệt chỉ cho phát tiếng sau lần nhấn đầu tiên. */
   function start() {
@@ -46,6 +46,7 @@ export function createAudio() {
       net: takes(3, () => netBrush(r)),
       point: takes(1, () => chime(r)),
       step: takes(6, () => footstep(r)),
+      omen: takes(1, () => omen(r)),
       groan: [],
       cheer: [],
       clap: [],
@@ -118,6 +119,12 @@ export function createAudio() {
     },
     onStep(side: number, x: number) {
       if (ctx) play(bank.step, side ? 0.16 : 0.34, x, 0.04);
+    },
+    /** Trùm vào phase 2: tiếng gầm trầm rồi chuông ngân. */
+    onAwaken() {
+      if (!ctx) return;
+      play(bank.omen, 1, 0, 0.5);
+      play(bank.point, 0.8, 0, 0.7, 2.3);
     },
     onPoint(won: boolean) {
       if (!ctx) return;

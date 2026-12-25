@@ -1,6 +1,8 @@
 import GUI from 'three/addons/libs/lil-gui.module.min.js';
-import { C, CHARGE, LEVELS, TAP } from './constants.ts';
+import { C, CHARGE, LEVELS, ME, TAP, type Level } from './constants.ts';
 import { clamp, type Flaw } from './physics.ts';
+import type { Room } from './net.ts';
+import { HOST, ROSTER } from './online.ts';
 import { canHit, inKitchen, mustWait } from './player.ts';
 import { LEVELS as QUALITY } from './quality.ts';
 import { matchPoint, type Game, type Reason } from './rules.ts';
@@ -25,20 +27,33 @@ const setText = (id: string, text: string) => {
 const COACHED = 5; // hướng dẫn trong lúc chơi chỉ hiện ở chừng này pha đầu, kể từ lúc mở trang
 let rallies = 0;
 
+let online = false; // đang chơi với người qua mạng
+/** Tên gọi trong trận. */
+function nameOf(g: Game, i: number) {
+  const { who, short } = LEVELS[g.cast[i]];
+  return i === 0 ? 'Bạn' : g.cast.length > 2 || online ? short : who;
+}
+/** Tên một đội: hai người thì nối lại. */
+const teamName = (g: Game, side: number) => g.cast.map((_, i) => i).filter((i) => i % 2 === side).map((i) => nameOf(g, i)).join(' & ');
+
 /** Dòng chữ giữa màn hình. out: bóng đang tới sẽ ra ngoài. */
 function hint(g: Game, out: boolean) {
   const w = g.world;
   const me = w.players[0];
+  const pair = g.cast.length > 2;
   const coach = rallies < COACHED;
-  if (g.state === 'point') return `${g.loser === 0 ? 'Bạn' : LEVELS[g.level].who} mất điểm: ${WHY[g.reason]}`;
+  if (g.state === 'awaken') return `${nameOf(g, g.awake)} đeo Trò chơi ngàn năm`;
+  if (g.state === 'point') return `${nameOf(g, g.by)} mất điểm: ${WHY[g.reason]}`;
   if (g.state === 'serve') {
     if (g.toss) return '';
     const last = matchPoint(g);
-    const lead = last === null ? '' : last === 0 ? 'Điểm quyết định của bạn. ' : `Cẩn thận, điểm quyết định của ${LEVELS[g.level].who}. `;
-    if (w.server === 1) return `${lead}${LEVELS[g.level].who} giao bóng`;
+    const lead = last === null ? '' : last === 0 ? `Điểm quyết định của ${pair ? 'đội bạn' : 'bạn'}. ` : `Cẩn thận, điểm quyết định của ${pair ? 'đội bên kia' : nameOf(g, 1)}. `;
+    const taker = !pair ? '' : w.taker === 0 ? ', bạn đỡ' : w.taker === 2 ? `, ${nameOf(g, 2)} đỡ` : '';
+    if (w.server) return `${lead}${nameOf(g, w.server)} giao bóng${taker}`;
     return lead + (coach ? 'Nhấn chuột để giao an toàn, giữ rồi thả để giao mạnh' : 'Nhấn hoặc giữ chuột để giao bóng');
   }
   if (g.state !== 'rally' || w.lastHit === 0) return '';
+  if (w.taker === 2) return `Để ${nameOf(g, 2)} đỡ`;
   if (mustWait(w, 0)) return 'Chờ nảy';
   if (w.bounces === 0 && inKitchen(me)) return 'Chân đang trong kitchen: chờ bóng nảy rồi mới đánh';
   if (!coach) return '';
@@ -47,7 +62,7 @@ function hint(g: Game, out: boolean) {
 }
 
 /** Bảng thống kê cuối trận. */
-function drawStats({ stats }: Game) {
+function drawStats({ stats: [stats] }: Game) {
   const [why, times] = Object.entries(stats.faults).sort((a, b) => b[1] - a[1])[0] ?? [];
   const rows = [
     ['Pha dài nhất', `${stats.longest} cú`],
@@ -65,34 +80,42 @@ function drawStats({ stats }: Game) {
   );
 }
 
-let choosing = false; // đang ở màn chọn đối thủ, không phải trang chủ
+/** Các màn đã mở từ trang chủ tới đây; rỗng là đang ở trang chủ. Quay lại là vẽ lại màn trước. */
+const trail: (() => void)[] = [];
+let inRoom = false; // đang ở màn phòng chơi online
 let shown = '';
-/** Vẽ chữ theo trạng thái trận. Chỉ đụng vào trang khi có gì đổi. */
-export function drawUi(g: Game, paused: boolean, out: boolean) {
+/** Vẽ chữ theo trạng thái trận. Chỉ đụng vào trang khi có gì đổi. note: dòng báo thay cho gợi ý, ví dụ mất mạng. */
+export function drawUi(g: Game, paused: boolean, out: boolean, note = '') {
+  const menu = g.state === 'menu';
   const over = g.state === 'win' || g.state === 'lose';
-  const playing = g.state !== 'menu' && !over && !paused;
-  setText('hint', playing ? hint(g, out) : '');
+  const playing = !menu && !over && !paused;
+  setText('hint', playing ? note || hint(g, out) : '');
   $('hint').dataset.side = g.state === 'point' ? String(g.loser) : '';
-  const key = [g.state === 'menu' || over ? g.state : paused, choosing, g.score, g.world.server].join();
+  const key = [menu || over ? g.state : paused, trail.length, inRoom, g.score, g.world.server, g.cast, g.awake, g.state === 'awaken'].join();
   if (key === shown) return;
   if (g.state === 'point' || over) rallies++;
   shown = key;
-  document.body.classList.toggle('playing', playing);
-  $('hud').hidden = g.state === 'menu';
+  const { classList } = document.body;
+  classList.toggle('playing', playing);
+  classList.toggle('dark', !menu && g.awake >= 0);
+  $('phase').hidden = g.state !== 'awaken' || paused;
+  $('hud').hidden = menu;
   setText('mine', String(g.score[0]));
   setText('theirs', String(g.score[1]));
-  setText('foe', `${LEVELS[g.level].who} (${LEVELS[g.level].name})`);
-  $('hud').dataset.server = String(g.world.server);
-  $('logo').hidden = $('home').hidden = g.state !== 'menu' || choosing;
-  $('foes').hidden = g.state !== 'menu' || !choosing;
+  setText('us', teamName(g, 0));
+  setText('foe', teamName(g, 1) + (g.cast.length > 2 || online ? '' : ` (${LEVELS[g.cast[1]].name})`));
+  $('hud').dataset.server = String(g.world.server % 2);
+  $('logo').hidden = $('home').hidden = !menu || trail.length > 0;
+  $('pick').hidden = !menu || !trail.length || inRoom;
+  $('room').hidden = !menu || !inRoom;
   $('end').hidden = !over;
-  $('pause').hidden = !paused || g.state === 'menu' || over;
+  $('pause').hidden = !paused || menu || over;
   setText('result', g.state === 'win' ? 'Bạn thắng' : 'Bạn thua');
-  setText('final', `${g.score[0]} – ${g.score[1]} trước ${LEVELS[g.level].who}, mức ${LEVELS[g.level].name}`);
+  setText('final', `${g.score[0]} – ${g.score[1]} trước ${teamName(g, 1)}`);
   if (over) drawStats(g);
-  // Mở màn nào thì chọn sẵn nút đầu của màn đó, để bấm Enter là đi tiếp.
-  const front = [...document.querySelectorAll<HTMLElement>('#home, #levels, #pause, #end')].find((e) => e.checkVisibility() || (e.id === 'levels' && !$('foes').hidden));
-  front?.querySelectorAll('button')[front.id === 'levels' ? g.level : 0].focus();
+  // Mở màn nào thì chọn sẵn nút đầu của màn đó, để bấm Enter là đi tiếp. Các màn chọn tự lo phần này.
+  const front = [...document.querySelectorAll<HTMLElement>('#home, #pause, #end')].find((e) => e.checkVisibility());
+  [...(front?.querySelectorAll('button') ?? [])].find((b) => !b.hidden)?.focus();
 }
 
 /** Lý do cú đánh kém chính xác, hiện cạnh nhân vật. */
@@ -114,51 +137,164 @@ export function showPower(held: number, at: { x: number; y: number }) {
 }
 
 type Actions = {
-  start(level: number): void;
+  /** Đấu với máy: đối thủ, đồng đội, đối thủ thứ hai, rồi nhân vật của mình. */
+  start(foe: number, mate: number | undefined, foe2: number | undefined, me: number): void;
+  again(): void;
   resume(): void;
   menu(): void;
-  /** Xem trước một đối thủ; null là về trang chủ. */
-  look(level: number | null): void;
+  /** Những nhân vật đứng trên sân ở màn đang mở, theo thứ tự chỗ trong trận. */
+  show(cast: number[]): void;
+  create(pair: boolean, me: number): void;
+  enter(code: string, me: number): void;
+  sit(to: number): void;
+  go(): void;
+  leave(): void;
   mute(): boolean;
   quality(choice: number | null): void;
   tick(press: boolean): void;
 };
+type Choice = { label: string; small?: string; about?: number[]; cast: number[]; go(): void };
+
+const makeButton = (label: string, small = '') => {
+  const b = document.createElement('button');
+  const note = document.createElement('small');
+  note.textContent = small;
+  b.append(label, note);
+  return b;
+};
+
+/** Màn phòng chơi. null: chưa vào phòng nào. */
+export function drawRoom(room: Room | null, hosting: boolean, status: string) {
+  online = !!room;
+  $('enter').hidden = !!room;
+  $('lobby').hidden = !room;
+  setText('status', status);
+  setText('change', room ? 'Về phòng' : 'Đổi đối thủ');
+  $('again').hidden = $('change').hidden = !!room && !hosting; // chơi tiếp hay không là do chủ phòng
+  $('quit').hidden = !room;
+  if (!room) return;
+  setText('code', room.code);
+  const people = room.seats.filter((s) => s.owner).length;
+  $('seats').replaceChildren(
+    ...room.seats.map((seat, i) => {
+      const waiting = !seat.owner && room.seats.length === 2; // 1v1 thì chỗ trống chờ người, không có máy
+      const b = makeButton(waiting ? 'Chỗ trống' : LEVELS[seat.who].short, waiting ? 'đang chờ bạn bè' : i === room.me ? 'bạn' : seat.owner === HOST ? 'chủ phòng' : seat.owner ? 'người chơi' : 'máy, bấm để đổi chỗ');
+      b.dataset.seat = String(i);
+      b.disabled = !!seat.owner || room.seats.length < 4;
+      return b;
+    }),
+  );
+  // Đội của mỗi cột: chỗ 0 và 2 một đội, 1 và 3 một đội.
+  $('go').hidden = !hosting;
+  ($('go') as HTMLButtonElement).disabled = people < 2;
+  if (!status) setText('status', people < 2 ? 'Gửi ID này cho bạn bè để họ vào phòng.' : hosting ? (people < room.seats.length ? 'Bấm Bắt đầu, hoặc chờ thêm bạn bè. Chỗ trống do máy đánh.' : 'Đủ người rồi, bấm Bắt đầu.') : 'Chờ chủ phòng bấm Bắt đầu.');
+  if (hosting && people > 1) $('go').focus();
+}
 
 export function bindButtons(on: Actions) {
-  const choose = (open: boolean) => {
-    choosing = open;
-    if (!open) on.look(null);
-  };
   const about = $('about');
-  LEVELS.forEach((level, i) => {
-    const b = document.createElement('button');
-    const name = document.createElement('small');
-    name.textContent = level.name;
-    b.append(level.who, name);
-    b.onclick = () => on.start(i);
-    b.onfocus = () => {
-      on.look(i);
-      about.querySelector('p')!.textContent = `${level.who}: ${level.style}.`;
-      const bars = [(0.4 - level.reaction) / 0.22, level.power / 0.65, (4 - level.error) / 2.5];
-      about.querySelectorAll('i').forEach((bar, k) => (bar.style.transform = `scaleX(${clamp(bars[k], 0, 1)})`));
-    };
-    $('levels').append(b);
-  });
+  const open = (step: () => void) => {
+    trail.push(step);
+    step();
+  };
+  /** Một màn chọn: đầu đề và danh sách nút. Rê tới nút nào thì xem trước nhân vật của nút đó. */
+  const ask = (title: string, choices: Choice[]) => {
+    inRoom = false;
+    setText('ask', title);
+    about.hidden = !choices[0].about;
+    const buttons = choices.map(({ label, small, about: who, cast, go }) => {
+      const b = makeButton(label, small);
+      b.onclick = go;
+      b.onfocus = () => {
+        on.show(cast);
+        if (!who) return;
+        about.querySelector('p')!.textContent = who.map((c) => `${LEVELS[c].who}${LEVELS[c].nick ? `, biệt danh ${LEVELS[c].nick}` : ''}: ${LEVELS[c].style}.`).join(' ');
+        const mean = (of: (l: Level) => number) => who.reduce((sum, c) => sum + of(LEVELS[c]), 0) / who.length;
+        const bars = [(0.4 - mean((l) => l.reaction)) / 0.22, mean((l) => l.power) / 0.65, (4 - mean((l) => l.error)) / 2.5];
+        about.querySelectorAll('i').forEach((bar, k) => (bar.style.transform = `scaleX(${clamp(bars[k], 0, 1)})`));
+      };
+      return b;
+    });
+    $('choices').replaceChildren(...buttons);
+    // Màn vừa hiện ở khung hình tới thì mới nhận được chọn sẵn.
+    requestAnimationFrame(() => requestAnimationFrame(() => (buttons.find((b) => b.matches(':hover')) ?? buttons[0]).focus()));
+    on.show(choices[0].cast);
+  };
+  const one = (c: number, cast: number[], go: () => void): Choice => ({ label: LEVELS[c].who, small: LEVELS[c].name, about: [c], cast, go });
+
+  const pickFoe = (me: number) => () => ask('Chọn đối thủ', ROSTER.filter((c) => c !== me).map((c) => one(c, [me, c], () => on.start(c, undefined, undefined, me))));
+  const pickFoes = (me: number, mate: number) => () => {
+    const [a, b, c] = ROSTER.filter((x) => x !== me && x !== mate);
+    ask('Chọn hai đối thủ', [[a, b], [a, c], [b, c]].map((two) => ({
+      label: two.map((x) => LEVELS[x].short).join(' & '), about: two, cast: [me, two[0], mate, two[1]], go: () => on.start(two[0], mate, two[1], me),
+    })));
+  };
+  const pickMate = (me: number) => () => ask('Chọn đồng đội', ROSTER.filter((c) => c !== me).map((c) => one(c, [me, c], () => open(pickFoes(me, c)))));
+  const pickMe = (go: (me: number) => void) => () => ask('Chọn nhân vật của bạn', ROSTER.map((c) => ({ ...one(c, [c], () => go(c)), small: '' })));
+  let mine = ME; // nhân vật mang vào phòng online
+  let pairs = false;
+  const pickRoom = (pair: boolean, me: number) => () => {
+    [mine, pairs, inRoom] = [me, pair, true];
+    on.show([me]);
+    drawRoom(null, false, '');
+    requestAnimationFrame(() => requestAnimationFrame(() => $('create').focus()));
+  };
+  const pickMode = (pair: boolean) => () => ask(pair ? 'Đấu 2v2' : 'Đấu 1v1', [
+    { label: 'Đấu với máy', cast: [ME], go: () => open(pickMe((me) => open(pair ? pickMate(me) : pickFoe(me)))) },
+    { label: 'Đấu với người', small: 'ID phòng', cast: [ME], go: () => open(pickMe((me) => open(pickRoom(pair, me)))) },
+  ]);
+  const exitRoom = () => {
+    if (inRoom) {
+      on.leave();
+      drawRoom(null, false, '');
+    }
+    inRoom = false;
+  };
+  const back = () => {
+    exitRoom();
+    trail.pop();
+    if (trail.length) trail.at(-1)!();
+    else on.show([ME]);
+  };
+
+  drawRoom(null, false, '');
   for (const stat of ['Phản xạ', 'Lực đánh', 'Chắc tay']) {
     const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
     dt.textContent = stat;
     dd.append(document.createElement('i'));
     about.querySelector('dl')!.append(dt, dd);
   }
-  $('play').onclick = () => choose(true);
-  $('back').onclick = () => choose(false);
-  $('again').onclick = () => on.start(-1);
+  $('single').onclick = () => open(pickMode(false));
+  $('double').onclick = () => open(pickMode(true));
+  for (const b of document.querySelectorAll<HTMLElement>('.back')) b.onclick = back;
+  $('create').onclick = () => {
+    setText('status', 'Đang tạo phòng…');
+    on.create(pairs, mine);
+  };
+  ($('join') as HTMLFormElement).onsubmit = (e) => {
+    e.preventDefault();
+    const code = ($('id') as HTMLInputElement).value.replace(/\D/g, '');
+    if (code.length !== 6) return setText('status', 'ID phòng gồm 6 chữ số.');
+    setText('status', `Đang vào phòng ${code}…`);
+    on.enter(code, mine);
+  };
+  $('seats').onclick = (e) => {
+    const seat = (e.target as Element).closest('button')?.dataset.seat;
+    if (seat) on.sit(Number(seat));
+  };
+  $('go').onclick = on.go;
+  $('again').onclick = on.again;
   $('resume').onclick = on.resume;
-  for (const id of ['leave', 'change'])
-    $(id).onclick = () => {
-      on.menu();
-      choose(id === 'change');
-    };
+  $('change').onclick = () => {
+    on.menu();
+    if (!inRoom) trail.at(-1)?.();
+  };
+  $('leave').onclick = $('quit').onclick = () => {
+    exitRoom();
+    trail.length = 0;
+    on.menu();
+    on.show([ME]);
+  };
   for (const b of document.querySelectorAll<HTMLElement>('[data-open]')) b.onclick = () => ($(b.dataset.open!) as HTMLDialogElement).showModal();
 
   const mute = () => setText('mute', on.mute() ? 'Tắt' : 'Bật');
@@ -178,10 +314,10 @@ export function bindButtons(on: Actions) {
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyM' && !e.repeat) mute();
     const dialog = document.querySelector('dialog[open]');
-    if (e.code === 'Escape' && choosing && !dialog) choose(false);
+    if (e.code === 'Escape' && !dialog && [...document.querySelectorAll('.back')].some((b) => b.checkVisibility())) back();
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.code];
-    if (!step) return;
-    const buttons = [...(dialog ?? document).querySelectorAll('button')].filter((b) => b.checkVisibility());
+    if (!step || document.activeElement instanceof HTMLInputElement) return;
+    const buttons = [...(dialog ?? document).querySelectorAll('button')].filter((b) => b.checkVisibility() && !b.disabled);
     const now = buttons.indexOf(document.activeElement as HTMLButtonElement);
     buttons.at(now < 0 ? 0 : (now + step) % buttons.length)?.focus();
   });
