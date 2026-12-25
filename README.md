@@ -34,7 +34,7 @@ Game pickleball đánh đơn, một người đấu với máy, chơi ngay trên
 
 ## Bắt đầu nhanh
 
-1. Mở link, bấm **Chơi**, chọn đối thủ. Người mới nên chọn **An (Dễ)**.
+1. Mở link, bấm **Chơi**, chọn đối thủ. Người mới nên chọn **Phú Bình Định (Dễ)**.
 2. Bạn giao trước. Nhấn chuột trái một cái để giao an toàn.
 3. Chạy bằng **WASD** tới vòng vàng, là chỗ bóng sắp nảy.
 4. Rê chuột để chọn chỗ bóng rơi bên sân đối thủ.
@@ -132,9 +132,9 @@ Bóng luôn nhắm vào chỗ bạn ngắm, rồi cộng thêm sai số. Bạn c
 
 ![Chọn đối thủ](anh/chon-doi-thu.jpg)
 
-| | An (Dễ) | Bảo (Vừa) | Khoa (Khó) |
+| | Phú Bình Định (Dễ) | Bảo (Vừa) | Khoa (Khó) |
 | --- | --- | --- | --- |
-| Lối chơi | Mới tập, đánh bừa | Đỡ dai, hay lốp | Lên lưới, chờ bóng bổng để đập |
+| Lối chơi | Gáy to, đánh gà | Đỡ dai, hay lốp | Lên lưới, chờ bóng bổng để đập |
 | Phản xạ | 0,34 giây | 0,26 giây | 0,19 giây |
 | Tốc độ chạy so với bạn | 74% | 100% | 100% |
 | Sai số so với bạn | 3,2 lần | 2,1 lần | 1,6 lần |

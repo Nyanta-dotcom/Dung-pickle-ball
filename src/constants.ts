@@ -55,8 +55,8 @@ export const WIN = { score: 11, lead: 2 };
 export const LEVELS = [
   {
     name: 'Dễ',
-    who: 'An',
-    style: 'mới tập, đánh bừa',
+    who: 'Phú Bình Định',
+    style: 'gáy to, đánh gà',
     reaction: 0.34, // giây
     speed: 0.74, // lần tốc độ chạy của người chơi
     error: 3.2, // lần sai số của người chơi

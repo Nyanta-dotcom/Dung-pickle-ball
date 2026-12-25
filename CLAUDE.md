@@ -28,9 +28,9 @@ Mét. x sang phải, y lên, z về phía người chơi. Lưới ở z = 0. Ng�
 - Người bị ép (với xa, đang chạy, vung sớm/muộn) đánh ra bóng bổng và chậm (`C.popup`), nên điểm đến từ cú kết thúc chứ không từ may rủi.
 - Ngắm góc mãi không ăn: máy đếm tần suất người chơi đánh sâu vào góc (`habit`) và đoán trước nhanh hơn. Lốp mãi cũng không ăn: bóng bổng thì máy đập, và pha càng dài càng dễ sai.
 - Giữ lực thì chạy chậm (`C.chargeRun`), giao mạnh thì dễ hỏng (`C.errorServe`), đỡ bóng nhanh thì dễ lệch (`C.errorFast`).
-- Ba đối thủ khác nhau bằng dữ liệu trong `LEVELS`: An đánh bừa, Bảo đỡ dai và hay lốp, Khoa lên lưới chờ đập. `eye` là độ nhìn nhầm chỗ bóng rơi, `feet` là độ lấn vào kitchen, nên máy cũng phạm lỗi như người. Áo quần từng người ở `RIVALS` trong `scene.ts`.
+- Ba đối thủ khác nhau bằng dữ liệu trong `LEVELS`: Phú Bình Định đánh bừa, Bảo đỡ dai và hay lốp, Khoa lên lưới chờ đập. `eye` là độ nhìn nhầm chỗ bóng rơi, `feet` là độ lấn vào kitchen, nên máy cũng phạm lỗi như người. Áo quần từng người ở `RIVALS` trong `scene.ts`.
 - Nhân vật của người chơi (`ME`) theo ảnh người dùng gửi ngày 25/12/2026: sơ mi trắng, cà vạt đen, tóc dài rẽ ngôi (`curtain_hair` trong `dung-nguoi.py`). Chỉ lấy kiểu tóc và trang phục, không dùng mặt, tên hay phù hiệu của người thật. Ở menu nhân vật quay mặt lại phía máy quay.
-- An theo một ảnh khác người dùng gửi cùng ngày, cũng chỉ lấy kiểu tóc ngắn rẽ lệch (`swept_hair`) và áo phông trắng viền đỏ, bỏ hình in trên áo. Cờ `casual` trong `Look` đổi cả áo và tóc; hai bộ nằm chung trong `tanbinh.glb`.
+- Phú Bình Định (mức Dễ, tên người dùng đặt) theo một ảnh khác người dùng gửi cùng ngày, cũng chỉ lấy kiểu tóc ngắn rẽ lệch (`swept_hair`) và áo phông trắng viền đỏ, bỏ hình in trên áo. Cờ `casual` trong `Look` đổi cả áo và tóc; hai bộ nằm chung trong `tanbinh.glb`.
 - Tỉ lệ thắng pha, đo ngày 25/12/2026: người mới 50-60% ở Dễ, 20-30% ở Vừa, khoảng 10% ở Khó; người chơi trung bình 75%, 45-50%, 15-20%.
 - Máy dink lâu thì mất kiên nhẫn (`patience`). Đổi số trong `constants.ts` xong phải chạy `npm test`: test cuối kiểm tra mức khó, hai lối chơi, và việc lúc nào cũng đánh hết lực thì thua.
 - Góc trên bên phải là chỗ ngắm cuối sân, nên lúc đang chơi không đặt nút nào ở đó.
