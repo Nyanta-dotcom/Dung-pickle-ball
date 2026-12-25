@@ -18,7 +18,7 @@ const ME: Look = { shirt: '#d3d0de', accent: 0xffc928, tie: true, cut: 'hair', h
 /** Ba đối thủ theo từng mức khó. */
 const RIVALS: Look[] = [
   { shirt: '#dedcda', accent: 0x2fbf71, tie: false, cut: 'short', hair: new THREE.Color(2.4, 1.75, 1.35), pale: false, tee: true },
-  { shirt: '#d6d6e0', accent: 0x3a6bff, tie: true, cut: 'crop', hair: new THREE.Color(1.25, 1.3, 1.5), pale: true, glasses: true },
+  { shirt: '#d6d6e0', accent: 0x3a6bff, tie: true, cut: 'crop', hair: new THREE.Color(1.25, 1.3, 1.5), pale: true, glasses: true, plump: 1 },
   { shirt: '#5fb0ff', accent: 0xe5262f, tie: false, cut: 'hair', hair: '#ffffff', pale: false },
 ];
 const OUT = 0xff4030; // màu dấu rơi khi bóng sẽ ra ngoài

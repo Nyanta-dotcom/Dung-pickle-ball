@@ -269,7 +269,7 @@ def write_glb(path, parts, joints, grips):
     def add(a, kind, target_, normalized=False, bounds=False):
         while len(blob) % 4:
             blob.append(0)
-        ctype = {'f4': 5126, 'i1': 5120, 'u1': 5121, 'u2': 5123}[a.dtype.str[1:]]
+        ctype = {'f4': 5126, 'i1': 5120, 'i2': 5122, 'u1': 5121, 'u2': 5123}[a.dtype.str[1:]]
         views.append(dict(buffer=0, byteOffset=len(blob), byteLength=a.nbytes, **({'target': target_} if target_ else {})))
         blob.extend(a.tobytes())
         e = dict(bufferView=len(views) - 1, componentType=ctype, count=len(a) if kind != 'SCALAR' else a.size, type=kind)
@@ -319,6 +319,14 @@ def write_glb(path, parts, joints, grips):
         attr['NORMAL'] = add(n8, 'VEC3', 34962, True)
         views[-1]['byteStride'] = 4
         attr['TEXCOORD_0'] = add(np.round(np.clip(v[:, 6:8], 0, 1) * 65535).astype('u2'), 'VEC2', 34962, True)
+        if v.shape[1] > 8 + len(NAMES) and name not in ('shoes', 'hair', 'tee', 'short'):  # thân hình đầy đặn: độ lệch vị trí và pháp tuyến, game nhân với một hệ số rồi cộng vào
+            fat = v[:, 8 + len(NAMES):]
+            _, one, same = np.unique(np.round(v[:, :3], 5), axis=0, return_index=True, return_inverse=True)
+            faces = same.ravel()[inv].reshape(-1, 3)
+            bulge = (normals_of((v[:, :3] + fat)[one], faces) - normals_of(v[one, :3], faces))[same.ravel()]
+            for key, d in (('_FAT', np.round(fat * 32767).astype('i2')), ('_FATN', np.clip(np.round(norm(norm(v[:, 3:6]) + bulge) * 127) - n8[:, :3], -127, 127).astype('i1'))):
+                attr[key] = add(np.pad(d, ((0, 0), (0, 1))), 'VEC3', 34962, True)
+                views[-1]['byteStride'] = 4 * d.itemsize
         attr['JOINTS_0'] = add(top.astype('u1'), 'VEC4', 34962)
         attr['WEIGHTS_0'] = add(w.astype('u1'), 'VEC4', 34962, True)
         meshes.append(dict(name=name, primitives=[dict(attributes=attr, indices=add(tri, 'SCALAR', 34963))]))
@@ -343,6 +351,16 @@ def shape(targets):
         body += target(name) * w
     body[:, 1] -= body[:13378, 1].min()
     return body * 0.1  # đơn vị gốc là đề-xi-mét
+
+
+def plumpness(thin, fat):
+    """Độ lệch từng đỉnh từ dáng gầy sang dáng đầy. Bỏ phần khớp xương xê dịch, vì hai dáng dùng chung một bộ xương; bàn tay, bàn chân giữ nguyên để cầm vợt và đi giày."""
+    a, b = joint_of(thin), joint_of(fat)
+    moved = weights @ np.array([b(src) - a(src) for _, src in BONES.values()])
+    ends = weights[:, [NAMES.index(f'{n}{S}') for n in ('hand', 'foot') for S in 'LR']].sum(1)
+    # Đũng quần cũng giữ nguyên, không thì vải dồn thành túi giữa hai đùi.
+    crotch = np.clip((a('upperleg01.L')[1] + .03 - thin[:, 1]) / .06, 0, 1) * np.clip(1.4 - np.abs(thin[:, 0]) / .05, 0, 1)
+    return (fat - thin - moved) * ((1 - ends) * (1 - crotch))[:, None]
 
 
 def joint_of(body):
@@ -569,19 +587,19 @@ def necktie(cloth, joints):
     v = cloth['v']
     chest = v[(np.abs(v[:, 0]) < .035) & (v[:, 2] > joints['chest'][2])]
     high, low = joints['neck'][1] - .035, joints['hips'][1] + .09
-    rows = []  # (y, nửa bề ngang, độ dày)
-    for t, half, thick in [(0, .021, .012), (.02, .023, .017), (.085, .015, .014), (.09, .016, .007), (.3, .024, .006), (.6, .031, .006), (.93, .036, .006), (1, .003, .005)]:
-        rows.append((high + (low - high) * t, half, thick))
-    pos = []
+    shape = np.array([(0, .021, .012), (.02, .023, .017), (.085, .015, .014), (.09, .016, .007), (.3, .024, .006), (.6, .031, .006), (.93, .036, .006), (1, .003, .005)])  # (chỗ dọc thân, nửa bề ngang, độ dày)
+    rows = [(high + (low - high) * t, np.interp(t, *shape[:, :2].T), np.interp(t, *shape[:, ::2].T)) for t in sorted({*shape[:, 0], *np.linspace(.2, .86, 9)})]
+    pos, fat = [], []
     for y, half, thick in rows:
         near = chest[np.argsort(np.abs(chest[:, 1] - y))[:14]]
         z = near[:, 2].max() + .009
         pos += [(-half, y, z), (0, y, z + thick), (half, y, z)]
+        fat += [(0, near[:, -2].mean(), (near[:, 2] + near[:, -1]).max() + .012 - z)] * 3  # bụng tròn ra thì cà vạt cũng nằm trên áo
     pos = np.array(pos)
     tri = [q for r in range(len(rows) - 1) for c in range(2) for a in [r * 3 + c] for q in ((a, a + 3, a + 1), (a + 1, a + 3, a + 4))]
     owner = [np.argmin(np.linalg.norm(chest[:, :3] - p, axis=1)) for p in pos]
     out = chest[owner].copy()
-    out[:, :3], out[:, 3:6], out[:, 6:8] = pos, normals_of(pos, np.array(tri)), 0
+    out[:, :3], out[:, 3:6], out[:, 6:8], out[:, -3:] = pos, normals_of(pos, np.array(tri)), 0, fat
     if out[:, 5].sum() < 0:
         out[:, 3:6] *= -1
         tri = [(a, c, b) for a, b, c in tri]
@@ -728,11 +746,16 @@ for name, m in MEN.items():
     cloth, joints, tee = person(name, m['targets'], 'male_casualsuit06', m['shoes'], m['hair'], m['brow'], .22)
     paint_suit(f'{name}-ao', 'male_casualsuit06', cloth, joints, *KIT[name])
 # Học sinh: sơ mi trắng ngắn tay, cà vạt đen, quần âu.
-cloth, joints, tee = person('tanbinh', {'macrodetails/asian-male-young': 1, f'{male}-averagemuscle-averageweight': 1},
+STUDENT = {'macrodetails/asian-male-young': 1, f'{male}-averagemuscle-averageweight': 1}
+PLUMP = {'macrodetails/asian-male-young': 1, f'{male}-averagemuscle-averageweight': -1, f'{male}-averagemuscle-maxweight': 2, 'head/head-fat-incr': 1, 'cheek/l-cheek-volume-incr': .5, 'cheek/r-cheek-volume-incr': .5, 'neck/neck-double-incr': .5,
+         'stomach/stomach-tone-decr': .6, 'stomach/stomach-pregnant-incr': .35, 'buttocks/buttocks-volume-incr': .4} | {f'measure/measure-{part}-circ-incr': w for part, w in dict(neck=.8, bust=.5, underbust=1, waist=1, hips=.9, thigh=1, calf=.7, upperarm=1).items()}
+weights = np.hstack([weights, plumpness(shape(STUDENT), shape(PLUMP))])
+cloth, joints, tee = person('tanbinh', STUDENT,
                        'male_casualsuit01', 'shoes05', None, 'eyebrow001', -.95, sleeve=.8, student=True)
 paint_suit('tanbinh-ao', 'male_casualsuit01', cloth, joints, (236, 237, 246), (0, 0, 0), (30, 33, 48), plain=True)
 paint_suit('ao-phong', 'male_casualsuit06', tee, joints, (240, 239, 236), (196, 30, 62), (34, 42, 66), plain=True, trim=.02)
 paint_hair('toc-hoc-sinh')
+weights = weights[:, :len(NAMES)]
 cloth, joints, tee = person('conloc', {'macrodetails/caucasian-female-young': .5, 'macrodetails/asian-female-young': .5, f'{female}-averagemuscle-averageweight': 1},
                        'female_casualsuit02', 'shoes05', 'ponytail01', 'eyebrow010', .62)
 paint_suit('conloc-ao', 'female_casualsuit02', cloth, joints, *KIT['conloc'])

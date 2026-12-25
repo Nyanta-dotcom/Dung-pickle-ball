@@ -197,7 +197,7 @@ Mở địa chỉ hiện ra trong cửa sổ lệnh, thường là http://localh
 | `npm run build` | Kiểm tra kiểu rồi dựng bản chính thức vào `dist/` |
 | `npm run preview` | Xem thử bản vừa dựng |
 
-`npm run build` gộp cả hình, chữ, mã vào đúng một tệp `dist/index.html` nặng khoảng 7 MB. Gửi riêng tệp đó cho bạn bè, bấm đúp là chơi được, không cần mạng.
+`npm run build` gộp cả hình, chữ, mã vào đúng một tệp `dist/index.html` nặng khoảng 8 MB. Gửi riêng tệp đó cho bạn bè, bấm đúp là chơi được, không cần mạng.
 
 ## Đưa lên web
 
@@ -326,7 +326,7 @@ Script cần phông Inter ở `/usr/share/fonts/opentype/inter` (trên Ubuntu c�
 python cong-cu/dung-nguoi.py <thư mục data của repo makehuman> <thư mục data của gói makehuman-data> <thư mục ra>
 ```
 
-Màu áo, kính, kiểu tóc, và việc mặc sơ mi hay áo phông của từng đối thủ nằm ở `RIVALS` trong `src/scene.ts`, sửa ở đó không phải dựng lại gì.
+Màu áo, kính, kiểu tóc, dáng người, và việc mặc sơ mi hay áo phông của từng đối thủ nằm ở `RIVALS` trong `src/scene.ts`, sửa ở đó không phải dựng lại gì.
 
 ## Giới hạn hiện tại
 

@@ -214,9 +214,25 @@ function coarsen(fine: THREE.BufferGeometry, cell: number) {
   return out.setIndex(kept);
 }
 
-/** Vẻ ngoài thay được giữa các trận. hair: màu nhân lên ảnh tóc đen, trắng là giữ nguyên. cut: kiểu tóc, trùng tên mesh trong tanbinh.glb: rẽ ngôi dài, ngắn rẽ lệch, ngắn có mái. tee: áo phông viền đỏ thay cho sơ mi. */
+/** Vẻ ngoài thay được giữa các trận. hair: màu nhân lên ảnh tóc đen, trắng là giữ nguyên. cut: kiểu tóc, trùng tên mesh trong tanbinh.glb: rẽ ngôi dài, ngắn rẽ lệch, ngắn có mái. tee: áo phông viền đỏ thay cho sơ mi. plump: 0-1, thân hình đầy đặn tới đâu. */
 const CUTS = ['hair', 'short', 'crop'] as const;
-export type Look = { shirt: string; accent: number; tie: boolean; cut: (typeof CUTS)[number]; hair: THREE.ColorRepresentation; pale: boolean; tee?: boolean; glasses?: boolean };
+export type Look = { shirt: string; accent: number; tie: boolean; cut: (typeof CUTS)[number]; hair: THREE.ColorRepresentation; pale: boolean; tee?: boolean; glasses?: boolean; plump?: number };
+
+/** Đẩy đỉnh theo độ lệch có sẵn trong tệp để người đầy đặn hơn. Sửa thẳng vào dữ liệu đỉnh nên lưới thưa và bóng đổ cũng theo. */
+function createFlesh(geometry: THREE.BufferGeometry) {
+  const parts = [['position', '_fat'], ['normal', '_fatn']].map(([name, by]) => {
+    const now = geometry.getAttribute(name);
+    const more = geometry.getAttribute(by);
+    geometry.deleteAttribute(by); // không cần gửi lên card đồ họa
+    return { now, more, rest: Float32Array.from({ length: now.count * 3 }, (_, i) => now.getComponent(Math.floor(i / 3), i % 3)) };
+  });
+  return (k: number) => {
+    for (const { now, more, rest } of parts) {
+      for (let i = 0; i < now.count; i++) now.setXYZ(i, rest[i * 3] + more.getX(i) * k, rest[i * 3 + 1] + more.getY(i) * k, rest[i * 3 + 2] + more.getZ(i) * k);
+      now.needsUpdate = true;
+    }
+  };
+}
 
 /** Kính, gắn vào xương đầu. */
 function createGlasses() {
@@ -262,8 +278,10 @@ export async function createPerson(look: Look) {
     eyes: new THREE.MeshStandardMaterial({ map: eye, roughness: 0.15 }),
     band: new THREE.MeshStandardMaterial({ color: new THREE.Color(accent).multiplyScalar(0.5), roughness: 0.85 }),
   };
+  const flesh: ((k: number) => void)[] = [];
   body.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
+    if (o.geometry.hasAttribute('_fat')) flesh.push(createFlesh(o.geometry));
     o.material = materials[o.name as keyof typeof materials];
     o.castShadow = o.name !== 'brows' && o.name !== 'eyes';
     o.frustumCulled = false;
@@ -359,6 +377,7 @@ export async function createPerson(look: Look) {
   const glasses = createGlasses();
   head.add(glasses);
   const wear = (name: string, on: boolean) => (body.getObjectByName(name)!.visible = on);
+  let plump = 0;
   /** Đổi vẻ ngoài. Bản vật liệu rẻ dùng chung màu nên chỉ phải đổi thêm ảnh da. */
   function setLook(l: Look) {
     for (const m of [materials.cloth, materials.tee]) {
@@ -369,6 +388,8 @@ export async function createPerson(look: Look) {
     materials.band.color.set(l.accent).multiplyScalar(0.5);
     paddle.rim.color.set(l.accent);
     glasses.visible = !!l.glasses;
+    if (plump !== (l.plump ?? 0)) for (const f of flesh) f(l.plump ?? 0);
+    plump = l.plump ?? 0;
     wear('tie', l.tie);
     wear('cloth', !l.tee);
     wear('tee', !!l.tee);
