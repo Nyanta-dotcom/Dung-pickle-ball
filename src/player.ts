@@ -1,4 +1,4 @@
-import { ARMED, BALL_R, BUFF, C, CHARGE, COURT, FLIGHT_DIST, FOG, FOOT_R, HIT_Y, HOME, LINE, NERF, PULLS, STEP, TAP } from './constants.ts';
+import { ARMED, BALL_R, C, CHARGE, COURT, EFFECTS, FLIGHT_DIST, FOG, FOOT_R, HIT_Y, HOME, LINE, STEP, TAP, type Mark } from './constants.ts';
 import { clamp, inCourt, lerp, random, sign, solveShot, teamOf, type Ball, type Flaw, type GameEvent, type Kind, type Point, type Side, type Vec } from './physics.ts';
 
 /** Ý định của người chơi hoặc máy. Hai bên dùng chung kiểu này, nên máy không làm được gì hơn người. */
@@ -20,13 +20,9 @@ export type Player = {
   gap: number; // khoảng cách tới bóng ở bước trước
   speed: number; // lần tốc độ chạy
   error: number; // lần sai số
-  buff: number; // giây còn được Trò chơi ngàn năm tăng sức
-  stun: number; // giây còn đứng khựng
-  nerf: boolean; // đang bị kéo vào lãnh địa của đối thủ
-  pet: number; // con gacha đang bám theo, theo thứ tự PULLS
-  petLeft: number; // giây con đó còn tác dụng
+  fx: Partial<Record<Mark, number>>; // tác dụng của các skill: còn bao nhiêu giây, không có hoặc 0 là đã hết
 };
-/** Trong lãnh địa: mỗi đội còn ai trên sân, và ai là người bị bắt vào. */
+/** Trong hang: mỗi đội còn ai trên sân, và ai là người bị lừa vào. */
 export type Duel = { pair: [number, number]; foe: number };
 export type World = {
   ball: Ball;
@@ -41,21 +37,23 @@ export type World = {
   box: number; // ô nhận giao nằm bên x dương (1) hay âm (-1)
   live: boolean; // false: pha đã xong, vợt không chạm được bóng
   fog: [number, number]; // giây còn lại của sương mù che mắt từng đội
-  duel: Duel | null; // pha này đánh trong lãnh địa
+  duel: Duel | null; // pha này đánh trong hang
   seed: number;
 };
 
 export const makePlayer = (side: Side): Player => ({
-  pos: { x: 0, z: sign(side) * HOME.back }, vel: { x: 0, z: 0 }, held: 0, lobbing: false, shot: null, gap: 99, speed: 1, error: 1, buff: 0, stun: 0, nerf: false, pet: 0, petLeft: 0,
+  pos: { x: 0, z: sign(side) * HOME.back }, vel: { x: 0, z: 0 }, held: 0, lobbing: false, shot: null, gap: 99, speed: 1, error: 1, fx: {},
 });
 
-/** Con gacha đang có tác dụng lên người này. */
-export const petOf = (p: Player) => (p.petLeft > 0 ? PULLS[p.pet] : null);
-/** Tốc độ chạy và sai số, đã tính cả skill. */
-export const runSpeed = (p: Player) => C.run * p.speed * (p.buff > 0 ? BUFF.speed : 1) * (p.nerf ? NERF.speed : 1) * (petOf(p)?.speed ?? 1);
-const mistake = (p: Player) => p.error * (p.buff > 0 ? BUFF.error : 1) * (p.nerf ? NERF.error : 1) * (petOf(p)?.error ?? 1);
+/** Mọi skill đang có tác dụng lên người này nhân lại với nhau thì đổi chỉ số đó bao nhiêu lần. */
+function boost(p: Player, key: 'speed' | 'error' | 'grip' | 'pace') {
+  let k = 1;
+  for (const mark in p.fx) if (p.fx[mark as Mark]) k *= EFFECTS[mark as Mark][key] ?? 1;
+  return k;
+}
+export const runSpeed = (p: Player) => C.run * p.speed * boost(p, 'speed');
 
-/** Người bị để lại bên ngoài khi hai người khác vào lãnh địa. */
+/** Người bị để lại bên ngoài khi hai người khác vào hang. */
 export const outside = (w: World, i: number) => !!w.duel && !w.duel.pair.includes(i);
 /** Đội này còn hai người trên sân. */
 export const paired = (w: World) => w.players.length > 2 && !w.duel;
@@ -84,7 +82,7 @@ export function steer(p: Player, goal: Point): Point {
   const dz = goal.z - p.pos.z;
   const d = Math.hypot(dx, dz);
   if (d < 0.05) return { x: 0, z: 0 };
-  const pace = Math.min(1, (Math.sqrt(2 * C.brake * d) / runSpeed(p)) * 0.8);
+  const pace = Math.min(1, (Math.sqrt(2 * C.brake * boost(p, 'grip') * d) / runSpeed(p)) * 0.8);
   return { x: (dx / d) * pace, z: (dz / d) * pace };
 }
 
@@ -96,7 +94,7 @@ function move(p: Player, side: Side, want: Point) {
   const top = runSpeed(p) * lerp(1, C.chargeRun, charge(p.held)); // giữ lực thì chạy chậm lại
   const dx = (want.x / size) * top - p.vel.x;
   const dz = (want.z / size) * top - p.vel.z;
-  const rate = want.x || want.z ? C.accel : C.brake;
+  const rate = (want.x || want.z ? C.accel : C.brake) * boost(p, 'grip');
   const k = Math.min(1, (rate * STEP) / (Math.hypot(dx, dz) || 1));
   p.vel.x += dx * k;
   p.vel.z += dz * k;
@@ -128,12 +126,12 @@ export function flightTime(kind: Kind, power: number, dist: number) {
   return (kind === 'dink' ? C.dinkTime : C.lobTime) * Math.sqrt(far);
 }
 
-/** Vận tốc cú đánh chưa có sai số. Trợ lực kéo dài thời gian bay vừa đủ qua lưới, nhưng chỉ tới một mức. */
-export function planShot(from: Vec, aim: Point, kind: Kind, power: number): { vel: Vec; clear: boolean } {
+/** Vận tốc cú đánh chưa có sai số. Trợ lực kéo dài thời gian bay vừa đủ qua lưới, nhưng chỉ tới một mức. pace: lần thời gian bay, nhỏ hơn 1 là bóng đi nhanh hơn. */
+export function planShot(from: Vec, aim: Point, kind: Kind, power: number, pace = 1): { vel: Vec; clear: boolean } {
   const time = flightTime(kind, power, Math.hypot(aim.x - from.x, aim.z - from.z));
-  let shot = solveShot(from, aim, time);
+  let shot = solveShot(from, aim, time * pace);
   const most = 1 + C.stretch * C.assist;
-  for (let k = 1.04; !shot.clear && k <= most; k += 0.04) shot = solveShot(from, aim, time * k);
+  for (let k = pace + 0.04; !shot.clear && k <= most; k += 0.04) shot = solveShot(from, aim, time * k);
   return shot;
 }
 
@@ -145,7 +143,7 @@ export function strike(w: World, i: number, aim: Point, events: GameEvent[]) {
   const side = teamOf(i);
   const { kind, power, age } = p.shot!;
   const { pos, vel } = w.ball;
-  const shot = planShot(pos, aim, kind, power);
+  const shot = planShot(pos, aim, kind, power, kind === 'drive' ? boost(p, 'pace') : 1);
   // Sớm: thả nút lâu rồi bóng mới tới. Muộn: bóng đã trôi ra sau lưng.
   const early = (age / ARMED) ** 2;
   const late = clamp(((pos.z - p.pos.z) * sign(side)) / 0.8, 0, 1);
@@ -158,7 +156,7 @@ export function strike(w: World, i: number, aim: Point, events: GameEvent[]) {
   ];
   const strain = costs.reduce((sum, [, cost]) => sum + cost, 0);
   const worst = costs.reduce((a, b) => (b[1] > a[1] ? b : a));
-  const loose = mistake(p) * (1 - 0.7 * C.assist);
+  const loose = p.error * boost(p, 'error') * (1 - 0.7 * C.assist);
   const spread = C[ERROR[kind]] * loose * (1 + strain) * Math.hypot(shot.vel.x, shot.vel.y, shot.vel.z);
   // Bị ép thì bóng bổng và chậm lại: vẫn rơi gần chỗ ngắm nhưng đối thủ có thời gian đập.
   const lift = w.hits ? C.popup * loose * strain * random(w) : 0;
@@ -182,13 +180,12 @@ export function strike(w: World, i: number, aim: Point, events: GameEvent[]) {
 export function stepPlayer(w: World, i: number, wish: Intent, events: GameEvent[]) {
   const p = w.players[i];
   const side = teamOf(i);
-  if (p.stun > 0) {
-    // Giật mình: chân khựng lại, mất cả cú đánh đang chuẩn bị.
-    p.stun -= STEP;
-    Object.assign(p, { held: 0, shot: null, gap: gapTo(p, w.ball.pos) });
-    return move(p, side, { x: 0, z: 0 });
-  }
   move(p, side, wish.move);
+  if (p.fx.blame) {
+    // Đang suy sụp: mất cả cú đánh đang chuẩn bị, chưa vung lại được.
+    Object.assign(p, { held: 0, shot: null, gap: gapTo(p, w.ball.pos) });
+    return;
+  }
   arm(p, wish);
   const gap = gapTo(p, w.ball.pos);
   const leaving = gap >= p.gap || atHand(p, side, w.ball.pos) || (p.shot !== null && p.shot.age > ARMED - STEP * 2);

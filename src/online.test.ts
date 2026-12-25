@@ -8,12 +8,12 @@ const shared = (g: Game) => snapshot(g, g.ais.map((a) => a.intent), false, creat
 
 test('nhìn từ chỗ khác: mình luôn là người 0 ở nửa sân gần, làm hai lần thì về như cũ', () => {
   const g = newGame(2);
-  startMatch(g, [0, 1, 2, 3]);
+  startMatch(g, [7, 1, 2, 3]); // Lí Thông, Lộc, Six Cau, ThinCao
   g.cool = g.cool.map(() => 0);
   for (let n = 0; n < 6 / STEP; n++) tick(g, think(g, 0));
   Object.assign(g.world, { fog: [0, 5] });
   const s = shared(g);
-  expect(s.world.duel).not.toBeNull(); // Phú đã mở lãnh địa
+  expect(s.world.duel).not.toBeNull(); // Lí Thông đã mở hang
   for (const seat of [1, 2, 3]) {
     const mine = seenFrom(s, seat);
     expect(mine.cast[0]).toBe(s.cast[seat]);
@@ -152,7 +152,7 @@ test('khách bấm skill thì chủ phòng thấy, và trận hai bên vẫn kh�
     tick(host, makeIntent(0), rest);
     if (n % 8 === 0) guest.apply(JSON.parse(JSON.stringify(snapshot(host, [makeIntent(0), ...rest], false, remote))));
   }
-  expect(host.world.players[1].buff).toBeGreaterThan(0);
+  expect(host.world.players[1].fx.puzzle).toBeGreaterThan(0);
   expect(host.cool[1]).toBeGreaterThan(0);
-  expect(mirror.world.players[0].buff).toBe(host.world.players[1].buff);
+  expect(mirror.world.players[0].fx).toEqual(host.world.players[1].fx);
 });

@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { makeAi, stepAi } from './ai.ts';
-import { ARMED, BALL_R, C, CAST, CHARGE, COURT, FOG, LEVELS, ME, PITY, POINT, PULLS, SKILLS, STEP, type Level } from './constants.ts';
+import { ARMED, BALL_R, C, CAST, CHARGE, COURT, EFFECTS, FOG, LEVELS, LOOT, ME, PITY, POINT, PULLS, SKILLS, STEP, type Level } from './constants.ts';
 import { netTop, solveShot, stepBall, teamOf, type Ball, type GameEvent, type Kind, type Point, type Vec } from './physics.ts';
-import { blind, makeIntent, petOf, planShot, runSpeed, stepPlayer, type Intent } from './player.ts';
+import { blind, makeIntent, planShot, runSpeed, stepPlayer, strike, type Intent } from './player.ts';
 import { createGovernor, LEVELS as QUALITY } from './quality.ts';
 import { matchPoint, newGame, startMatch, think, tick, type Game } from './rules.ts';
 import { roll } from './skills.ts';
@@ -470,7 +470,7 @@ test('đánh đôi: cú giao chỉ người nhận giao được đỡ, các cú
 let receiver = 0;
 
 // --- Skill ---
-const [PHU, LOC, SIX, THIN, DUNG] = CAST.keys();
+const [PHU, LOC, SIX, THIN, DUNG, BLAME, TEE, LI, BOSS] = CAST.keys();
 /** Trận mà ai cũng đã hồi chiêu xong. */
 function ready(cast: number[], state: Game['state'] = 'serve') {
   const g = newGame(4);
@@ -530,7 +530,7 @@ test('Trò chơi ngàn năm: chạy nhanh hơn, chỉ hao khi bóng đang đánh
   call(g, 0);
   expect(runSpeed(p)).toBeGreaterThan(before);
   for (let n = 0; n < 5 / STEP; n++) tick(g, makeIntent(0), idle);
-  expect(p.buff).toBe(SKILLS.puzzle.last);
+  expect(p.fx.puzzle).toBe(SKILLS.puzzle.last);
   for (let n = 0; n < (SKILLS.puzzle.last + 0.1) / STEP; n++) {
     g.state = 'rally';
     tick(g, makeIntent(0), idle);
@@ -538,8 +538,9 @@ test('Trò chơi ngàn năm: chạy nhanh hơn, chỉ hao khi bóng đang đánh
   g.state = 'rally';
   tick(g, makeIntent(0), idle);
   expect(runSpeed(p)).toBeGreaterThan(before);
+  g.score = [0, 0]; // ép bóng đang đánh ở trên làm tỉ số chạy lung tung
   concede(g, 1);
-  tick(g, makeIntent(0), idle);
+  settle(g);
   expect(runSpeed(p)).toBe(before);
 });
 
@@ -556,22 +557,82 @@ test('sương mù: bên kia không thấy bóng cho tới khi bóng ra khỏi s�
   expect(see(1, FOG.high + 0.1)).toEqual([true, true]); // lốp bổng qua đầu sương thì vẫn thấy
 });
 
-test('sủa: cả đội bên kia khựng lại, mất cú đang chuẩn bị; chỉ dùng được khi bóng đang đánh', () => {
-  const g = ready([SIX, DUNG, PHU, LOC]);
-  expect(call(g, 0)).toBe(false);
+test('chửi: cả đội bên kia lê từng bước, mất cú đang chuẩn bị, hết giờ là đánh lại được ngay giữa pha', () => {
+  const g = ready([BLAME, DUNG, PHU, LOC]);
+  expect(call(g, 0)).toBe(false); // chỉ chửi được khi bóng đang đánh
   g.state = 'rally';
   g.world.players[1].held = 0.5;
+  const before = g.world.players.map(runSpeed);
   expect(call(g, 0)).toBe(true);
-  const [me, a, mate, b] = g.world.players;
-  expect([me.stun, mate.stun]).toEqual([0, 0]);
-  const run = makeIntent(1);
-  Object.assign(run, { hold: true, move: { x: 1, z: 0 } });
-  const { x } = a.pos;
-  stepPlayer(g.world, 1, run, []);
-  expect(a).toMatchObject({ held: 0, shot: null, pos: { x } });
-  for (let n = 0; n < (SKILLS.bark.last + 0.2) / STEP; n++) for (const i of [1, 3]) stepPlayer(g.world, i, run, []);
-  expect(a.pos.x).toBeGreaterThan(x);
-  expect(b.stun).toBeLessThanOrEqual(0);
+  g.world.players.forEach((p, i) => expect(runSpeed(p) / before[i]).toBeCloseTo(i % 2 ? EFFECTS.blame.speed! : 1));
+  const hold = Object.assign(makeIntent(1), { hold: true });
+  stepPlayer(g.world, 1, hold, []);
+  expect(g.world.players[1]).toMatchObject({ held: 0, shot: null });
+  for (let n = 0; n < SKILLS.blame.last / STEP; n++) {
+    g.state = 'rally';
+    tick(g, makeIntent(0), [hold, makeIntent(0), makeIntent(1)]);
+  }
+  expect(g.world.players.map(runSpeed)).toEqual(before);
+  stepPlayer(g.world, 1, hold, []);
+  expect(g.world.players[1].held).toBeGreaterThan(0);
+});
+
+test('Hùng kê quyền: cú đánh mạnh bay nhanh hơn và vẫn qua lưới, dink thì như cũ', () => {
+  const speed = (kind: Kind, rooster: number) => {
+    const { world: w } = newGame(2);
+    Object.assign(w.players[0], { error: 0, shot: { kind, power: 0.6, age: 0 }, fx: { rooster } });
+    Object.assign(w.ball.pos, { x: 0.3, y: 1.1, z: 5 });
+    const events: GameEvent[] = [];
+    strike(w, 0, { x: 0, z: -5.5 }, events);
+    const { x, z } = w.ball.vel;
+    expect(flyTo(w.ball)).toMatchObject({ type: 'bounce' }); // không vướng lưới
+    expect(w.ball.pos.z).toBeLessThan(-4);
+    return Math.hypot(x, z);
+  };
+  expect(speed('drive', 9)).toBeGreaterThan(speed('drive', 0) * 1.15);
+  expect(speed('dink', 9)).toBeCloseTo(speed('dink', 0));
+});
+
+test('Hùng kê quyền và nước thánh cho cả đội mình, thịt chó cho đội bên kia, tiền rải bên kia thì khó dừng', () => {
+  const kick = ready([PHU, DUNG, SIX, LOC]);
+  call(kick, 0);
+  expect(kick.world.players.map((p) => !!p.fx.rooster)).toEqual([true, false, true, false]);
+  const holy = ready([SIX, DUNG, PHU, LOC]);
+  call(holy, 0);
+  expect(holy.world.players.map((p) => Object.keys(p.fx))).toEqual([['holy'], ['meat'], ['holy'], ['meat']]);
+  const slide = (cash: number) => {
+    const { world: w } = newGame(1);
+    Object.assign(w.players[1], { vel: { x: 4, z: 0 }, fx: { cash } });
+    const { x } = w.players[1].pos;
+    for (let n = 0; n < 1 / STEP; n++) stepPlayer(w, 1, makeIntent(1), []);
+    return w.players[1].pos.x - x;
+  };
+  expect(slide(9)).toBeGreaterThan(slide(0) * 1.5);
+  const rain = ready([TEE, DUNG]);
+  call(rain, 0);
+  expect(rain.world.players.map((p) => !!p.fx.cash)).toEqual([false, true]);
+});
+
+test('ăn hôi: thắng pha đó được 2 điểm, thua thì bên kia vẫn 1 điểm, sang pha sau thì hết', () => {
+  const play = (loser: 0 | 1) => {
+    const g = ready([BOSS, DUNG]);
+    expect(call(g, 0)).toBe(true);
+    const from = { x: 0, y: 1, z: -5 };
+    Object.assign(g, { state: 'rally' });
+    Object.assign(g.world, { live: true, hits: 5, lastHit: 1, taker: 0, bounces: 0, ball: { pos: from, vel: solveShot(from, { x: 0, z: COURT.halfL + (loser ? 0.4 : -0.4) }, 1).vel } });
+    finish(g);
+    return g;
+  };
+  const won = play(1);
+  expect(won).toMatchObject({ loser: 1, score: [LOOT, 0] });
+  expect(play(0)).toMatchObject({ loser: 0, score: [0, 1] });
+  settle(won);
+  expect(won.world.players[0].fx).toEqual({});
+  const near = ready([BOSS, DUNG]);
+  near.score = [9, 9];
+  expect(matchPoint(near)).toBe(null);
+  call(near, 0);
+  expect(matchPoint(near)).toBe(0);
 });
 
 test('gacha ra Rimuru: vừa mất điểm thì được trả lại điểm và đánh lại pha đó, đang đánh thì về đầu pha', () => {
@@ -636,8 +697,9 @@ test('gacha: ra con nào theo đúng tỉ lệ, trượt mấy lần liền thì
 });
 
 test('gacha ra 3, 4 sao: tác dụng lên đúng đội, pha bóng đánh tiếp như cũ', () => {
-  for (const [pull, { star, foes, speed }] of PULLS.entries()) {
-    if (star === 5) continue;
+  for (const [pull, { mark }] of PULLS.entries()) {
+    if (!mark) continue; // Rimuru
+    const { to, speed = 1 } = EFFECTS[mark];
     const g = ready([LOC, DUNG, PHU, SIX], 'rally');
     const before = g.world.players.map(runSpeed);
     g.world.hits = 4;
@@ -646,16 +708,17 @@ test('gacha ra 3, 4 sao: tác dụng lên đúng đội, pha bóng đánh tiếp
     while (g.act) tick(g, makeIntent(0));
     expect(g).toMatchObject({ state: 'rally', timer: 2, world: { hits: 4 } });
     g.world.players.forEach((p, i) => {
-      const hit = foes ? teamOf(i) === 1 : i === 0;
-      expect(petOf(p)).toBe(hit ? PULLS[pull] : null);
+      const hit = to === 'foes' ? teamOf(i) === 1 : i === 0;
+      expect(!!p.fx[mark]).toBe(hit);
       expect(runSpeed(p)).toBeCloseTo(before[i] * (hit ? speed : 1));
     });
   }
 });
 
-test('lãnh địa: bấm sớm thì chờ đầu pha, bắt đúng người đang ngắm, hai người kia ra ngoài, hết một pha thì tan', () => {
-  const g = ready([PHU, DUNG, SIX, THIN]);
-  g.cool = [0, 99, 99, 99];
+test('hang: bấm sớm thì chờ đầu pha, bắt đúng người đang ngắm, hai người kia ra ngoài, hết một pha thì tan', () => {
+  const g = ready([LI, DUNG, BOSS, THIN]);
+  g.cool = [0, 99, 0, 99];
+  g.world.players[2].fx.loot = STEP; // đồng đội vừa gọi ăn hôi cho pha trước
   g.state = 'rally';
   expect(call(g, 0)).toBe(false); // đã bấm nhưng phải chờ
   concede(g, 1);
@@ -668,19 +731,22 @@ test('lãnh địa: bấm sớm thì chờ đầu pha, bắt đúng người đa
   const w = g.world;
   expect(w.duel).toEqual({ pair: [0, 3], foe: 3 });
   expect([w.server, w.taker]).toEqual([0, 3]);
-  expect(w.players.map((p) => p.nerf)).toEqual([false, false, false, true]);
+  expect(w.players.map((p) => !!p.fx.cave)).toEqual([false, false, false, true]);
+  expect(w.players[2].fx.loot).toBeUndefined();
   const hitters = new Set<number>();
   while (w.duel) for (const e of tick(g, think(g, 0))) if (e.type === 'hit') hitters.add(e.by);
   expect([...hitters].every((i) => i === 0 || i === 3)).toBe(true);
-  expect(w.players.some((p) => p.nerf)).toBe(false);
+  expect(w.players.some((p) => p.fx.cave)).toBe(false);
   expect(g.score[0] + g.score[1]).toBe(2);
 });
 
 test('trận đôi có đủ skill vẫn kết thúc, ai cũng ra chiêu', () => {
-  const casts = new Set<number>();
-  pairs(3, [PHU, LOC, SIX, THIN], (g) => {
-    if (g.act) casts.add(g.act.by);
-    return g.state === 'win' || g.state === 'lose';
-  });
-  expect(casts.size).toBe(4);
+  for (const cast of [[PHU, LOC, SIX, THIN], [BLAME, TEE, LI, BOSS]] as const) {
+    const casts = new Set<number>();
+    pairs(3, [...cast], (g) => {
+      if (g.act) casts.add(g.act.by);
+      return g.state === 'win' || g.state === 'lose';
+    });
+    expect(casts.size).toBe(4);
+  }
 });

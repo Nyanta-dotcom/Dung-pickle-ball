@@ -61,8 +61,8 @@ function decide(ai: Ai, w: World, i: number, level: Level) {
   const side = teamOf(i);
   const me = w.players[i];
   const s = sign(side);
-  // Đang đánh chuẩn thì cứ đánh mạnh vào chỗ trống. 2v2 thì bên kia hai người, ít chỗ trống nên giữ lối cũ.
-  if (me.buff > 0 && !w.players[2]) level = { ...level, dink: level.dink * 0.3, power: 0.95, place: 0.95 };
+  // Đang đánh chuẩn thì cứ đánh mạnh vào chỗ trống. 2v2 thì ít chỗ trống nên giữ lối cũ, trừ khi bóng của mình đi rất nhanh.
+  if (me.fx.rooster || (me.fx.puzzle && !w.players[2])) level = { ...level, dink: level.dink * 0.3, power: 0.95, place: 0.95 };
   const path = predictPath(w.ball);
   const land = path.find((q) => q.bounces === 1);
   ai.plan = null;

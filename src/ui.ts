@@ -1,12 +1,12 @@
 import GUI from 'three/addons/libs/lil-gui.module.min.js';
-import { C, CAST, CHARGE, LEVELS, ME, PITY, PULLS, SKILLS, TAP } from './constants.ts';
+import { C, CAST, CHARGE, EFFECTS, LEVELS, LOOT, ME, PITY, PULLS, SKILLS, TAP, type Skill } from './constants.ts';
 import { PET_ART } from './pets.ts';
 import { clamp, teamOf, type Flaw } from './physics.ts';
 import type { Room, Terms } from './net.ts';
 import { HOST } from './online.ts';
 import { blind, canHit, inKitchen, mustWait, outside } from './player.ts';
 import { LEVELS as QUALITY } from './quality.ts';
-import { matchPoint, type Game, type Reason } from './rules.ts';
+import { matchPoint, prize, type Game, type Reason } from './rules.ts';
 import { canCast, skillOf, targetOf } from './skills.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -38,27 +38,47 @@ function nameOf(g: Game, i: number) {
 /** Tên một đội: hai người thì nối lại. */
 const teamName = (g: Game, side: number) => g.cast.map((_, i) => i).filter((i) => i % 2 === side).map((i) => nameOf(g, i)).join(' & ');
 
+/** Lời thoại bật ra trong cảnh ra chiêu. */
+const SHOUTS: Partial<Record<Skill, [string, string, string]>> = {
+  rooster: ['Ò', 'Ó', 'O!'],
+  blame: ['Tại mày!', 'Đánh kiểu gì?!', '#@%&!!'],
+  cash: ['Tiền nè!', 'Khỏi thối!', 'Lụm đi!'],
+  holy: ['Amen!', 'Ngon không?', 'Mời cả nhà!'],
+  cave: ['Huynh đệ ơi', 'Vào đây chơi', 'Hay lắm!'],
+  loot: ['@everyone vào ăn hôi!', 'Tới liền', 'Chừa phần với!'],
+};
 const REVEAL = 0.95; // giây trong cảnh quay gacha, lúc thẻ lật ra; khớp với các con số ở #gacha trong index.html
 /** Con vừa quay ra làm gì, nhìn từ phía mình. */
 const effect = (g: Game, { by, pull }: NonNullable<Game['act']>) => {
-  const { foes, about } = PULLS[pull];
+  const { mark, about } = PULLS[pull];
   const team = g.cast.length > 2 ? 'đội bạn' : 'bạn';
-  return `${foes ? (teamOf(by) ? team : 'bên kia') : ''} ${about}`.trim();
+  return `${mark && EFFECTS[mark].to === 'foes' ? (teamOf(by) ? team : 'bên kia') : ''} ${about}`.trim();
 };
 
 /** Skill vừa ra làm gì. */
 function deed(g: Game, { by, foe, pull }: NonNullable<Game['act']>) {
+  const pair = g.cast.length > 2;
+  const [mine, theirs] = [pair ? 'đội bạn' : 'bạn', pair ? 'đội bên kia' : 'đối thủ'];
+  const [us, them] = teamOf(by) ? [theirs, mine] : [mine, theirs]; // đội ra chiêu, đội còn lại
   switch (skillOf(g, by)) {
     case 'gacha':
       return g.timer < REVEAL ? 'đang quay gacha' : `quay ra ${PULLS[pull].name} ${PULLS[pull].star} sao: ${effect(g, g.act!)}`;
-    case 'domain':
-      return `kéo ${foe ? nameOf(g, foe) : 'bạn'} sang thế giới khác`;
+    case 'cave':
+      return `lừa ${foe ? nameOf(g, foe) : 'bạn'} vào hang đấu tay đôi`;
     case 'puzzle':
       return 'đeo Trò chơi ngàn năm, chạy nhanh hơn, đánh chuẩn hơn';
     case 'fog':
       return teamOf(by) ? 'thả sương che lưới, bạn chỉ thấy bóng khi bóng bay ra' : 'thả sương che lưới, đối thủ không thấy hướng bóng';
-    case 'bark':
-      return teamOf(by) ? 'sủa một tràng, bạn giật mình đứng khựng lại' : 'sủa một tràng, đối thủ giật mình đứng khựng lại';
+    case 'rooster':
+      return `múa Hùng kê quyền, ${pair ? `${us} ` : ''}đánh mạnh là bóng bay vù vù`;
+    case 'holy':
+      return `rẩy nước thánh để đánh chuẩn hơn, mời ${them} ăn thịt chó cho mất tập trung`;
+    case 'blame':
+      return `chửi cho ${them} suy sụp, không vung vợt nổi`;
+    case 'cash':
+      return `vung tiền đầy sân, ${them} giẫm lên là trượt`;
+    case 'loot':
+      return `gọi cả group vào ăn hôi, ${us} thắng pha này được ${LOOT} điểm`;
   }
 }
 
@@ -70,16 +90,19 @@ function hint(g: Game, out: boolean, aimX: number) {
   const coach = rallies < COACHED;
   if (g.act) return `${nameOf(g, g.act.by)} ${deed(g, g.act)}`;
   if (g.state === 'point') return `${nameOf(g, g.by)} mất điểm: ${WHY[g.reason]}`;
-  if (outside(w, 0)) return 'Bạn đứng ngoài lãnh địa, chờ hết pha này';
+  if (outside(w, 0)) return 'Bạn đứng ngoài hang, chờ hết pha này';
   if (g.state === 'serve') {
     if (g.toss) return '';
     const last = matchPoint(g);
     const lead = last === null ? '' : last === 0 ? `Điểm quyết định của ${pair ? 'đội bạn' : 'bạn'}. ` : `Cẩn thận, điểm quyết định của ${pair ? 'đội bên kia' : nameOf(g, 1)}. `;
+    const rich = ([0, 1] as const).find((side) => prize(g, side) > 1);
+    const stake = rich === undefined ? '' : `${rich ? (pair ? 'Đội bên kia' : nameOf(g, 1)) : pair ? 'Đội bạn' : 'Bạn'} thắng pha này được ${LOOT} điểm. `;
     const taker = !pair ? '' : w.taker === 0 ? ', bạn đỡ' : w.taker === 2 ? `, ${nameOf(g, 2)} đỡ` : '';
-    if (w.server) return `${lead}${nameOf(g, w.server)} giao bóng${taker}`;
-    return lead + (coach ? 'Nhấn chuột để giao an toàn, giữ rồi thả để giao mạnh' : 'Nhấn hoặc giữ chuột để giao bóng');
+    if (w.server) return `${lead}${stake}${nameOf(g, w.server)} giao bóng${taker}`;
+    return lead + stake + (coach ? 'Nhấn chuột để giao an toàn, giữ rồi thả để giao mạnh' : 'Nhấn hoặc giữ chuột để giao bóng');
   }
-  if (g.state === 'rally' && g.armed[0]) return `Lãnh địa sẽ mở ở đầu pha tới và bắt ${nameOf(g, targetOf(g, 0, aimX))}${pair ? '. Rê chuột để chọn người' : ''}`;
+  if (me.fx.blame) return 'Bạn đang suy sụp, chưa vung vợt được';
+  if (g.state === 'rally' && g.armed[0] && skillOf(g, 0) === 'cave') return `Hang sẽ mở ở đầu pha tới và bắt ${nameOf(g, targetOf(g, 0, aimX))}${pair ? '. Rê chuột để chọn người' : ''}`;
   if (g.state !== 'rally' || w.lastHit === 0) return '';
   if (blind(w, 0)) return 'Sương che mất bóng, chờ bóng bay ra';
   if (w.taker === 2) return `Để ${nameOf(g, 2)} đỡ`;
@@ -108,8 +131,9 @@ function drawSkill(g: Game, show: boolean) {
   $('skill').hidden = !show || !g.skills;
   if ($('skill').hidden) return;
   const skill = skillOf(g, 0);
-  const { name, when, cool, last } = SKILLS[skill];
-  const left = skill === 'puzzle' ? g.world.players[0].buff : skill === 'fog' ? g.world.fog[1] : 0;
+  const { name, when, cool, last, marks: [mark] } = SKILLS[skill];
+  const { players, fog } = g.world;
+  const left = !last ? 0 : skill === 'fog' ? fog[1] : (mark && players[+(EFFECTS[mark].to === 'foes')].fx[mark]) || 0;
   const wait = g.cool[0];
   const ready = !wait && canCast(g, 0);
   setText('skill-name', name);
@@ -122,7 +146,7 @@ function drawSkill(g: Game, show: boolean) {
 
 /** Các màn đã mở từ trang chủ tới đây; rỗng là đang ở trang chủ. Quay lại là vẽ lại màn trước. */
 const trail: (() => void)[] = [];
-let inRoom = false; // đang ở màn phòng chơi online
+let page: 'pick' | 'roster' | 'room' = 'pick'; // màn đang mở khi không ở trang chủ: danh sách nút, chọn nhân vật, hay phòng chơi online
 let shown = '';
 /** Độ trễ mạng của khách, tính bằng giây. 0: không có gì để báo. */
 export const showPing = (lag: number) => setText('ping', lag ? `Trễ mạng ${Math.round(lag * 100)}0 ms` : '');
@@ -136,9 +160,10 @@ export function drawUi(g: Game, paused: boolean, out: boolean, aimX: number, not
   drawSkill(g, playing);
   if (g.act) $('cast').dataset.far = String(g.timer > SKILLS[skillOf(g, g.act.by)].close);
   $('hint').dataset.side = g.state === 'point' ? String(g.loser) : '';
-  const key = [menu || over ? g.state : paused, trail.length, inRoom, g.score, g.world.server, g.cast, g.act?.by, g.world.duel?.foe].join();
+  const key = [menu || over ? g.state : paused, trail.length, page, g.score, g.world.server, g.cast, g.act?.by, g.world.duel?.foe].join();
   if (key === shown) return;
   if (g.state === 'point') rallies++;
+  if (!menu && online) page = 'room'; // chủ phòng bắt đầu lúc mình đang đổi nhân vật
   shown = key;
   const { classList } = document.body;
   classList.toggle('playing', playing);
@@ -148,6 +173,7 @@ export function drawUi(g: Game, paused: boolean, out: boolean, aimX: number, not
     const skill = skillOf(g, g.act.by);
     setText('cast-name', SKILLS[skill].name);
     $('cast').dataset.skill = skill;
+    [...$('shouts').children].forEach((b, i) => (b.textContent = SHOUTS[skill]?.[i] ?? ''));
     const pull = PULLS[g.act.pull];
     if (pull) {
       $('cast').dataset.star = String(pull.star);
@@ -164,8 +190,7 @@ export function drawUi(g: Game, paused: boolean, out: boolean, aimX: number, not
   setText('foe', teamName(g, 1) + (g.cast.length > 2 || online ? '' : ` (${g.level.name})`));
   $('hud').dataset.server = String(g.world.server % 2);
   $('logo').hidden = $('home').hidden = !menu || trail.length > 0;
-  $('pick').hidden = !menu || !trail.length || inRoom;
-  $('room').hidden = !menu || !inRoom;
+  for (const id of ['pick', 'roster', 'room']) $(id).hidden = !menu || !trail.length || page !== id;
   $('end').hidden = !over;
   $('pause').hidden = !paused || menu || over;
   setText('result', g.state === 'win' ? 'Bạn thắng' : 'Bạn thua');
@@ -241,6 +266,18 @@ const makeButton = (label: string, small = '') => {
   return b;
 };
 
+/** Ảnh chân dung của một nhân vật, nền theo màu skill. null: chưa chọn ai. */
+function portrait(c: number | null) {
+  const face = document.createElement('i');
+  face.className = 'face';
+  if (c === null) face.textContent = '?';
+  else {
+    face.dataset.skill = CAST[c].skill;
+    face.style.setProperty('--n', String(c));
+  }
+  return face;
+}
+
 let seated = { me: 0, who: ME }; // mình ngồi đâu trong phòng, đang là ai
 /** Màn phòng chơi. null: chưa vào phòng nào. */
 export function drawRoom(room: Room | null, hosting: boolean, status: string) {
@@ -261,6 +298,7 @@ export function drawRoom(room: Room | null, hosting: boolean, status: string) {
       const waiting = !seat.owner && room.seats.length === 2; // 1v1 thì chỗ trống chờ người, không có máy
       const b = makeButton(waiting ? 'Chỗ trống' : CAST[seat.who].short, waiting ? 'đang chờ bạn bè' : i === room.me ? 'bạn, bấm để đổi nhân vật' : seat.owner === HOST ? 'chủ phòng' : seat.owner ? 'người chơi' : 'máy, bấm để ngồi đây');
       b.dataset.seat = String(i);
+      b.prepend(portrait(waiting ? null : seat.who));
       b.disabled = i !== room.me && (!!seat.owner || room.seats.length < 4);
       return b;
     }),
@@ -286,7 +324,7 @@ export function bindButtons(on: Actions) {
   };
   /** Một màn chọn: đầu đề và danh sách nút. Rê tới nút nào thì xem trước nhân vật của nút đó. */
   const ask = (title: string, choices: Choice[]) => {
-    inRoom = false;
+    page = 'pick';
     setText('ask', title);
     about.hidden = !choices[0].about;
     const buttons = choices.map(({ label, small, about: rows, cast, go }) => {
@@ -301,15 +339,74 @@ export function bindButtons(on: Actions) {
     });
     $('choices').replaceChildren(...buttons);
     // Màn vừa hiện ở khung hình tới thì mới nhận được chọn sẵn.
-    requestAnimationFrame(() => requestAnimationFrame(() => (buttons.find((b) => b.matches(':hover')) ?? buttons[0]).focus()));
+    soon(() => (buttons.find((b) => b.matches(':hover')) ?? buttons[0]).focus());
     on.show(choices[0].cast);
   };
-  const intro = (c: number): [string, string][] => {
-    const { who, nick, style } = CAST[c];
-    return [[nick ? `${who}, ${nick}` : who, `${style}.`], ...(terms.skills ? [skillLine(c)] : [])];
-  };
-  const one = (c: number, cast: number[], go: () => void): Choice => ({ label: CAST[c].who, about: intro(c), cast, go });
-  const all = [ME, ...CAST.keys()].slice(0, CAST.length); // nhân vật mặc định đứng đầu
+  /** Hai khung hình nữa thì màn vừa mở mới hiện ra và nhận được chọn sẵn. */
+  const soon = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
+
+  /**
+   * Trang chọn nhân vật: các chỗ trong trận ở trên, bảng chân dung ở dưới, người đang xem đứng trên sân.
+   * Chọn xong chỗ này thì sang chỗ còn trống kế tiếp, đủ người thì đi tiếp. seats: tên chỗ và số chỗ trong trận.
+   * cast: ai đang ở chỗ nào, theo số chỗ trong trận.
+   */
+  function roster(title: string, seats: { label: string; seat: number }[], done: (cast: number[]) => void, cast: number[] = []) {
+    let now = 0;
+    const full = () => seats.every(({ seat }) => cast[seat] !== undefined);
+    const preview = (c?: number) => {
+      const trial = [...cast];
+      if (c !== undefined) trial[seats[now].seat] = c;
+      const shown = trial.filter((x) => x !== undefined);
+      on.show(shown.length ? shown : [ME]);
+    };
+    const drawSlots = () => {
+      $('slots').replaceChildren(...seats.map(({ label, seat }, i) => {
+        const c = cast[seat];
+        const b = makeButton(label, c === undefined ? (i === now ? 'đang chọn' : 'chưa chọn') : CAST[c].short);
+        b.prepend(portrait(c ?? null));
+        b.dataset.team = String(seat % 2);
+        b.classList.toggle('now', i === now);
+        b.onclick = () => {
+          now = i;
+          drawSlots();
+          focus();
+        };
+        return b;
+      }));
+      $('next').hidden = !full();
+    };
+    const choose = (c: number) => {
+      cast[seats[now].seat] = c;
+      const empty = seats.findIndex(({ seat }) => cast[seat] === undefined);
+      if (empty < 0) return done([...cast]);
+      now = empty;
+      drawSlots();
+      preview();
+    };
+    const tiles = [...CAST.keys(), null].map((c) => {
+      const b = document.createElement('button');
+      const name = document.createElement('span');
+      name.textContent = c === null ? 'Ngẫu nhiên' : CAST[c].short;
+      b.append(portrait(c), name);
+      b.onclick = () => choose(c ?? Math.floor(Math.random() * CAST.length));
+      b.onfocus = () => {
+        preview(c ?? undefined);
+        const { who, nick, style } = CAST[c ?? 0];
+        fill($('bio'), c === null ? [['Ngẫu nhiên', 'Trúng ai thì chơi người đó.']] : [[nick ? `${who}, ${nick}` : who, `${style}.`], ...(terms.skills ? [skillLine(c)] : [])]);
+      };
+      return b;
+    });
+    const focus = () => tiles[cast[seats[now].seat] ?? ME].focus();
+    return () => {
+      page = 'roster';
+      setText('who', title);
+      $('faces').replaceChildren(...tiles);
+      $('next').onclick = () => done([...cast]);
+      drawSlots();
+      preview();
+      soon(focus);
+    };
+  }
 
   /** Màn cuối trước khi vào trận với máy. */
   const pickLevel = (cast: number[]) => () => ask('Chọn độ khó', [
@@ -322,35 +419,29 @@ export function bindButtons(on: Actions) {
       pickLevel(cast)();
     } },
   ]);
-  const pickFoe = (me: number) => () => ask('Chọn đối thủ', all.map((c) => one(c, [me, c], () => open(pickLevel([me, c])))));
-  const pickFoes = (me: number, mate: number) => () => {
-    const [a, b, c] = all.filter((x) => x !== me && x !== mate);
-    ask('Chọn hai đối thủ', [[a, b], [a, c], [b, c]].map(([x, y]) => ({
-      label: `${CAST[x].short} & ${CAST[y].short}`, about: terms.skills ? [x, y].map(skillLine) : [x, y].flatMap(intro), cast: [me, x, mate, y], go: () => open(pickLevel([me, x, mate, y])),
-    })));
-  };
-  const pickMate = (me: number) => () => ask('Chọn đồng đội', all.filter((c) => c !== me).map((c) => one(c, [me, c], () => open(pickFoes(me, c)))));
-  const pickMe = (go: (me: number) => void) => () => ask('Chọn nhân vật của bạn', all.map((c) => one(c, [c], () => go(c))));
+  const YOU = { label: 'Bạn', seat: 0 };
+  const FOE = { label: 'Đối thủ', seat: 1 };
+  const pickCast = (pair: boolean) => roster('Chọn nhân vật', pair ? [YOU, { label: 'Đồng đội', seat: 2 }, FOE, { label: 'Đối thủ', seat: 3 }] : [YOU, FOE], (cast) => open(pickLevel(cast)));
+  const pickMe = (go: (me: number) => void, was?: number[]) => roster('Chọn nhân vật của bạn', [YOU], ([me]) => go(me), was);
   let mine = ME; // nhân vật mang vào phòng online
   let pairs = false;
   const pickRoom = (pair: boolean, me: number) => () => {
-    [mine, pairs, inRoom] = [me, pair, true];
+    [mine, pairs, page] = [me, pair, 'room'];
     on.show([me]);
     drawRoom(null, false, '');
-    requestAnimationFrame(() => requestAnimationFrame(() => $('create').focus()));
+    soon(() => $('create').focus());
   };
   const pickMode = (pair: boolean) => () => ask(pair ? 'Đấu 2v2' : 'Đấu 1v1', [
-    { label: 'Đấu với máy', cast: [ME], go: () => open(pickMe((me) => open(pair ? pickMate(me) : pickFoe(me)))) },
+    { label: 'Đấu với máy', cast: [ME], go: () => open(pickCast(pair)) },
     { label: 'Đấu với người', small: 'ID phòng', cast: [ME], go: () => open(pickMe((me) => open(pickRoom(pair, me)))) },
   ]);
   const exitRoom = () => {
-    if (inRoom) {
-      on.leave();
-      drawRoom(null, false, '');
-    }
-    inRoom = false;
+    if (page !== 'room' && !online) return;
+    on.leave();
+    drawRoom(null, false, '');
   };
   const back = () => {
+    if (page === 'roster' && online) return void (page = 'room'); // đang đổi nhân vật trong phòng
     exitRoom();
     trail.pop();
     if (trail.length) trail.at(-1)!();
@@ -376,8 +467,10 @@ export function bindButtons(on: Actions) {
     const seat = (e.target as Element).closest('button')?.dataset.seat;
     if (seat === undefined) return;
     if (Number(seat) !== seated.me) return on.sit(Number(seat));
-    mine = (seated.who + 1) % CAST.length;
-    on.pick(mine);
+    pickMe((who) => {
+      page = 'room';
+      on.pick((mine = who));
+    }, [mine])();
   };
   $('room-skills').onclick = $('skills').onclick = () => setTerms({ skills: !terms.skills });
   $('room-level').onclick = () => setTerms({ level: (terms.level + 1) % LEVELS.length });
@@ -386,7 +479,9 @@ export function bindButtons(on: Actions) {
   $('resume').onclick = on.resume;
   $('change').onclick = () => {
     on.menu();
-    if (!inRoom) trail.at(-1)?.();
+    if (online) return;
+    trail.pop(); // bỏ màn chọn độ khó, về trang chọn nhân vật
+    trail.at(-1)?.();
   };
   $('leave').onclick = $('quit').onclick = () => {
     exitRoom();
@@ -425,7 +520,8 @@ export function bindButtons(on: Actions) {
     if (!step || document.activeElement instanceof HTMLInputElement) return;
     const buttons = [...(dialog ?? document).querySelectorAll('button')].filter((b) => b.checkVisibility() && !b.disabled);
     const now = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    buttons.at(now < 0 ? 0 : (now + step) % buttons.length)?.focus();
+    const row = e.code === 'ArrowDown' || e.code === 'ArrowUp' ? 5 : 1; // bảng chân dung mỗi hàng năm người
+    buttons.at(now < 0 ? 0 : (now + step * (buttons[now].closest('#faces') ? row : 1)) % buttons.length)?.focus();
   });
 }
 

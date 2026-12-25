@@ -131,7 +131,7 @@ const copy = (g: Game): Game => {
   const { ball, players } = g.world;
   return {
     ...g, score: [...g.score],
-    world: { ...g.world, ball: { pos: { ...ball.pos }, vel: { ...ball.vel } }, players: players.map((p) => ({ ...p, pos: { ...p.pos }, vel: { ...p.vel } })) },
+    world: { ...g.world, ball: { pos: { ...ball.pos }, vel: { ...ball.vel } }, players: players.map((p) => ({ ...p, pos: { ...p.pos }, vel: { ...p.vel }, fx: { ...p.fx } })) },
   };
 };
 const EASE = 0.35; // giây, cảnh vẽ đuổi theo chỗ cần tới nhanh cỡ nào

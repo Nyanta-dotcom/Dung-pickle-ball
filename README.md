@@ -17,7 +17,7 @@ Game pickleball 1v1 và 2v2, đấu với máy hoặc với bạn bè qua ID ph�
 - [Luật](#luật)
 - [Các cú đánh](#các-cú-đánh)
 - [Vì sao bóng bay lệch](#vì-sao-bóng-bay-lệch)
-- [Năm nhân vật và skill](#năm-nhân-vật-và-skill)
+- [Chín nhân vật và skill](#chín-nhân-vật-và-skill)
 - [Độ khó của máy](#độ-khó-của-máy)
 - [Mẹo để thắng](#mẹo-để-thắng)
 - [Cài đặt và xử lý trục trặc](#cài-đặt-và-xử-lý-trục-trặc)
@@ -37,7 +37,7 @@ Game pickleball 1v1 và 2v2, đấu với máy hoặc với bạn bè qua ID ph�
 
 ## Bắt đầu nhanh
 
-1. Mở link, bấm **Đấu 1v1**, **Đấu với máy**, chọn nhân vật của bạn, chọn đối thủ rồi chọn độ khó. Người mới nên chọn **Dễ**.
+1. Mở link, bấm **Đấu 1v1**, **Đấu với máy**, chọn nhân vật cho bạn, chọn đối thủ rồi chọn độ khó. Người mới nên chọn **Dễ**.
 2. Bạn giao trước. Nhấn chuột trái một cái để giao an toàn.
 3. Chạy bằng **WASD** tới vòng vàng, là chỗ bóng sắp nảy.
 4. Rê chuột để chọn chỗ bóng rơi bên sân đối thủ.
@@ -54,7 +54,7 @@ Năm pha đầu có chữ hướng dẫn ngay trên màn hình.
 | **1v1** | Bạn đấu với một nhân vật do máy điều khiển | Hai người, mỗi người một máy tính |
 | **2v2** | Bạn và một đồng đội máy đấu với hai đối thủ máy | Từ 2 tới 4 người, chỗ còn trống do máy đánh |
 
-Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân vật](#năm-nhân-vật-và-skill). Ai cũng chạy và đánh như nhau, chỉ khác nhau ở skill. Đấu với máy thì chọn thêm [độ khó](#độ-khó-của-máy). Không thích skill thì tắt được, lúc đó mọi nhân vật giống hệt nhau.
+Chế độ nào cũng có trang chọn nhân vật, xem [chín nhân vật](#chín-nhân-vật-và-skill). Ai cũng chạy và đánh như nhau, chỉ khác nhau ở skill. Đấu với máy thì chọn thêm [độ khó](#độ-khó-của-máy). Không thích skill thì tắt được, lúc đó mọi nhân vật giống hệt nhau.
 
 ![Đánh đôi](anh/danh-doi.jpg)
 
@@ -115,9 +115,11 @@ Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân
 | Chữ cạnh nhân vật sau cú đánh | Lý do chính khiến cú đó kém chính xác |
 | Chấm vàng trên bảng điểm | Bên đang giao bóng |
 | Ô có chữ E bên trái màn hình | Skill của bạn: đang hồi còn mấy giây, dùng được, hoặc đang có tác dụng |
-| Hào quang vàng quanh người | Đang được Trò chơi ngàn năm hoặc con gacha tăng sức |
-| Hào quang tím quanh người | Đang bị lãnh địa hoặc con gacha làm yếu đi |
-| Dấu ! trên đầu | Đang bị sủa cho đứng khựng |
+| Hào quang vàng, cam, xanh quanh người | Đang được skill tăng sức |
+| Hào quang tím quanh người | Đang bị skill làm yếu đi |
+| Hình nhỏ bay cạnh người | Tác dụng nào đang có: gà chọi, nước thánh, thịt chó, tiền, x2, con gacha |
+| Mây đen trên đầu | Đang suy sụp, chưa vung vợt được |
+| Tiền rải trên sân | Bên đó đang trơn, khó dừng và khó đổi hướng |
 
 ## Luật
 
@@ -178,25 +180,33 @@ Bóng luôn nhắm vào chỗ bạn ngắm, rồi cộng thêm sai số. Bạn c
 | Bóng tới quá nhanh | Lùi ra sau, hoặc đừng trả bóng bổng cho đối thủ đập |
 | Giao quá mạnh | Giữ nút ngắn hơn khi giao |
 
-## Năm nhân vật và skill
+## Chín nhân vật và skill
 
-![Chọn nhân vật](anh/chon-nhan-vat.jpg)
+![Trang chọn nhân vật](anh/chon-nhan-vat.jpg)
 
-Năm nhân vật có chỉ số y như nhau. Mỗi người có một skill riêng, bấm `E` để dùng. Skill càng mạnh thì hồi càng lâu.
+Chín nhân vật có chỉ số y như nhau. Mỗi người có một skill riêng, bấm `E` để dùng. Skill càng mạnh thì hồi càng lâu.
+
+**Trang chọn nhân vật** có chân dung cả chín người. Rê chuột hoặc dùng phím mũi tên để xem chú thích, skill và dáng người, bấm hoặc `Enter` để chọn. Hàng ô phía trên là các chỗ trong trận: bạn, đồng đội, đối thủ. Bấm vào ô nào thì chọn lại người cho ô đó. Nhiều chỗ chọn cùng một người được, còn ô **?** thì chọn ngẫu nhiên.
 
 | Nhân vật | Chú thích trong game | Skill | Tác dụng | Hồi chiêu |
 | --- | --- | --- | --- | --- |
-| **Phú Bình Định** | Gáy to, đánh gà | Bành trướng lãnh địa | Kéo một đối thủ sang thế giới khác đấu tay đôi trong một pha. Trong đó họ chạy chậm còn 68% và sai số gấp 1,9 lần | 55 giây |
+| **Phú Bình Định** | Gáy to, đánh gà | Hùng kê quyền | Bài võ gà chọi của đất võ Bình Định. Trong 10 giây, cú đánh mạnh của cả đội bay nhanh hơn 25% và sai số còn một nửa | 57 giây |
 | **Lộc Vua Gacha** | Gacha đến chết | Gacha đến chết | Bấm điện thoại quay ngẫu nhiên một con 3, 4 hoặc 5 sao, sao càng cao càng mạnh. Xem [các con trong máy gacha](#các-con-trong-máy-gacha) | 35 giây |
-| **Six Cau** (trùm thịt chó) | Tâm theo thánh, mồm theo chó | Mồm theo chó | Sủa một tràng, cả đội bên kia đứng khựng 0,6 giây và mất cú đang chuẩn bị | 40 giây |
+| **Six Cau** (trùm thịt chó) | Tâm theo thánh, mồm theo chó | Nước thánh, thịt chó | Trong 8 giây, nước thánh giúp cả đội mình chạy nhanh hơn 6%, sai số còn 65%; thịt chó làm cả đội bên kia chạy chậm còn 90%, sai số gấp 1,3 lần | 54 giây |
 | **ThinCao** (ThinOSU) | Tôi cằm nhọn 1 mình | Sương mù | Sương phủ kín lưới 8 giây. Đối thủ không thấy bóng cho tới khi bóng bay ra khỏi sương | 72 giây |
 | **dungGay** | Chủ nhân Trò chơi ngàn năm | Trò chơi ngàn năm | Chạy nhanh hơn 35% và gần như không đánh lệch trong 10 giây. Hết giờ giữa pha thì còn giữ tới hết pha | 60 giây |
+| **Trùm blame** | Hay chửi nhau khi cay vì thua game | Chửi cho suy sụp | Cả đội bên kia mất cú đang chuẩn bị, 1 giây không vung vợt được và chỉ còn 45% tốc độ chạy | 58 giây |
+| **Tee** | Đại gia vung tiền như rác | Vung tiền như rác | Rải tiền kín sân bên kia 10 giây. Đối thủ trượt chân, độ bám còn 55%, sai số gấp 1,4 lần | 45 giây |
+| **Lí Thông** | Mưu hèn kế bẩn | Lừa vào hang | Dụ một đối thủ vào hang đấu tay đôi trong một pha. Trong hang họ chạy chậm còn 68% và sai số gấp 1,9 lần | 50 giây |
+| **Chủ group Discord** | Hay ăn hôi | Ăn hôi | Gọi cả group vào ăn hôi: đội mình thắng pha đó thì được 2 điểm. Thua thì mất lượt, bên kia vẫn được 1 điểm | 36 giây |
 
 | | |
 | --- | --- |
-| ![Bành trướng lãnh địa](anh/skill-lanh-dia.jpg) | ![Quay gacha ra Rimuru](anh/skill-gacha.jpg) |
-| ![Mồm theo chó](anh/skill-sua.jpg) | ![Sương mù](anh/skill-suong-mu.jpg) |
-| ![Trò chơi ngàn năm](anh/skill-ngan-nam.jpg) | ![Trong lãnh địa](anh/trong-lanh-dia.jpg) |
+| ![Hùng kê quyền](anh/skill-hung-ke.jpg) | ![Quay gacha ra Rimuru](anh/skill-gacha.jpg) |
+| ![Nước thánh, thịt chó](anh/skill-nuoc-thanh.jpg) | ![Sương mù](anh/skill-suong-mu.jpg) |
+| ![Trò chơi ngàn năm](anh/skill-ngan-nam.jpg) | ![Chửi cho suy sụp](anh/skill-chui.jpg) |
+| ![Vung tiền như rác](anh/skill-tien.jpg) | ![Lừa vào hang](anh/skill-hang.jpg) |
+| ![Ăn hôi](anh/skill-an-hoi.jpg) | ![Đấu tay đôi trong hang](anh/trong-hang.jpg) |
 
 ### Các con trong máy gacha
 
@@ -217,10 +227,10 @@ Năm nhân vật có chỉ số y như nhau. Mỗi người có một skill riê
 ![Cáo lửa bay theo Lộc](anh/gacha-cao-lua.jpg)
 
 **Khi nào dùng được**
-- **Lãnh địa** mở ở đầu pha. Bấm giữa pha thì game giữ lệnh, tới pha sau mới mở. Ở 2v2, rê dấu ngắm về phía đối thủ nào thì bắt người đó. Trong lúc đấu tay đôi, hai người còn lại đứng ngoài.
+- **Lừa vào hang** và **Ăn hôi** ra chiêu ở đầu pha, trước khi giao bóng. Bấm giữa pha thì game giữ lệnh tới pha sau. Với hang ở 2v2, rê dấu ngắm về phía đối thủ nào thì bắt người đó. Trong lúc đấu tay đôi, hai người còn lại đứng ngoài.
 - **Gacha** quay được khi bóng đang đánh, hoặc khi vừa mất điểm cho tới lúc pha sau bắt đầu. Ra Rimuru khi đang đánh thì đánh lại pha đó, ra khi vừa mất điểm thì lấy lại điểm.
-- **Mồm theo chó** chỉ dùng được khi bóng đang đánh. Hợp nhất là lúc bóng đang bay sang sân bên kia.
-- **Sương mù** và **Trò chơi ngàn năm** dùng lúc nào cũng được. Thời gian tác dụng chỉ trôi khi bóng đang đánh.
+- **Chửi cho suy sụp** chỉ dùng được khi bóng đang đánh. Hợp nhất là lúc bóng đang bay sang sân bên kia.
+- **Các skill còn lại** dùng lúc nào cũng được. Thời gian tác dụng chỉ trôi khi bóng đang đánh. Hết giờ giữa pha thì còn giữ tới hết pha, trừ sương mù.
 
 **Hồi chiêu**
 - Đầu trận, mọi skill đã hồi sẵn một nửa.
@@ -261,6 +271,8 @@ Tỉ lệ thắng từng pha ở 1v1 khi tắt skill, đo bằng người chơi 
 - **2v2: giữ nửa sân của mình.** Vòng xanh dương nhạt là bóng của đồng đội, cứ lo về chỗ.
 - **Đổi góc liên tục.** Máy từ mức Vừa trở lên nhớ nếu bạn cứ đánh sâu vào góc, rồi đón trước.
 - **Để dành skill cho điểm quan trọng.** Khi ô skill của Lộc báo lần này chắc 5 sao thì giữ lại, chờ mất một điểm đáng giá rồi hãy quay.
+- **Phú thì đánh mạnh, Tee thì đổi góc.** Hùng kê quyền chỉ làm nhanh cú đánh mạnh. Còn đối thủ đang giẫm lên tiền thì rất khó quay đầu.
+- **Chủ group thì gọi ăn hôi lúc đối thủ vừa dùng hết skill.** Thua pha đó là phí một lượt.
 - **Gặp sương mù thì lùi về giữa sân.** Bóng ló ra khỏi sương vẫn còn đủ thời gian để đỡ.
 - **Dừng hẳn trước vạch kitchen rồi mới vô-lê.** Nhân vật có đà, buông phím vẫn trượt thêm một đoạn.
 
@@ -307,7 +319,7 @@ Mở địa chỉ hiện ra trong cửa sổ lệnh, thường là http://localh
 | `npm run build` | Kiểm tra kiểu rồi dựng bản chính thức vào `dist/` |
 | `npm run preview` | Xem thử bản vừa dựng |
 
-`npm run build` gộp cả hình, chữ, mã vào đúng một tệp `dist/index.html` nặng khoảng 8 MB. Gửi riêng tệp đó cho bạn bè, bấm đúp là chơi được. Đấu với máy thì không cần mạng.
+`npm run build` gộp cả hình, chữ, mã vào đúng một tệp `dist/index.html` nặng khoảng 9,6 MB. Gửi riêng tệp đó cho bạn bè, bấm đúp là chơi được. Đấu với máy thì không cần mạng.
 
 ## Đưa lên web
 
@@ -337,7 +349,8 @@ src/
   characters.ts   nhân vật, vợt, quần áo
   stroke.ts       tư thế và động tác vung vợt
   effects.ts      vệt bóng, tia lửa, vòng nảy
-  magic.ts        cảnh của skill: lãnh địa, sương mù, hào quang, con gacha
+  magic.ts        cảnh của skill: hang, sương mù, hào quang, tiền, hồn gà
+  marks.ts        mỗi tác dụng có hình và hào quang gì
   pets.ts         hình các con gacha
   quality.ts      tự chọn mức đồ họa theo độ mượt
   audio.ts        phát tiếng đúng lúc
@@ -347,7 +360,7 @@ src/
   game.test.ts    kiểm thử luật, vật lý, máy, cân bằng
   online.test.ts  kiểm thử trận qua mạng có độ trễ
   assets/         hình, mẫu 3D, phông chữ
-cong-cu/          script Python dựng hình ảnh, không cần khi chạy game
+cong-cu/          script dựng hình ảnh, không cần khi chạy game
 anh/              ảnh dùng trong README
 CLAUDE.md         quy tắc và ghi chú cho người (hoặc AI) sửa mã
 PROMPT-pickleball.md   yêu cầu ban đầu của game
@@ -396,7 +409,7 @@ stateDiagram-v2
 
 **Máy.** Chờ hết thời gian phản xạ, đoán đường bóng, chọn chỗ đón, chọn cú rồi bấm nút. Các mức khó chỉ khác nhau ở các con số trong `LEVELS`. Ở 2v2, hai người cùng đội chia bóng theo ai tới chỗ đón dễ hơn (`claim` trong `ai.ts`).
 
-**Skill.** Mỗi skill là một dòng số trong `SKILLS`. Ra chiêu thì trận sang trạng thái `skill`, cả sân đứng yên cho tới hết cảnh. Các con gacha là các dòng số trong `PULLS`, quay bằng hàm ngẫu nhiên có seed nên hai máy online ra cùng một con. Rimuru cần dựng lại pha bóng, nên game giữ lại tỉ số và người giao của pha đang đánh lẫn pha vừa xong để dựng lại đúng pha đó; đoạn tua ngược trên màn hình là phát lại vị trí đã ghi.
+**Skill.** Mỗi skill là một dòng số trong `SKILLS`, mỗi tác dụng lên người là một dòng trong `EFFECTS`. Ra chiêu thì trận sang trạng thái `skill`, cả sân đứng yên cho tới hết cảnh. Các con gacha là các dòng số trong `PULLS`, quay bằng hàm ngẫu nhiên có seed nên hai máy online ra cùng một con. Rimuru cần dựng lại pha bóng, nên game giữ lại tỉ số và người giao của pha đang đánh lẫn pha vừa xong để dựng lại đúng pha đó; đoạn tua ngược trên màn hình là phát lại vị trí đã ghi.
 
 **Online.** Trình duyệt của chủ phòng chạy trận thật. Khách gửi `Intent` lên và nhận trạng thái trận về 30 lần mỗi giây. Vì mô phỏng lặp lại được, máy khách chạy tiếp từ trạng thái vừa nhận tới hiện tại bằng đúng bộ luật đó, nên khách bấm là thấy nhân vật mình chạy và đánh ngay dù mạng trễ. Cú đánh của người khác thì phải chờ tin mới biết, nên máy khách vẽ họ trễ đúng bằng độ trễ mạng, và cho bóng chạy chậm lại một chút khi bay về phía họ, nhanh lên một chút khi bay về phía mình. Nhờ vậy bóng không nhảy chỗ. Người chơi nào cũng thấy mình ở nửa sân gần: `seenFrom` trong `online.ts` xoay trận theo chỗ ngồi.
 
@@ -419,16 +432,17 @@ Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho
 | `LEVELS[…].error` | 1,6 tới 3,2 | Đối thủ đánh lệch nhiều hơn |
 | `SKILLS.….cool` | 35 tới 72 giây | Skill hồi lâu hơn |
 | `SKILLS.….last` | tùy skill | Tác dụng lâu hơn |
+| `EFFECTS.…` | tùy tác dụng | `speed`: chạy nhanh hơn. `error`: đánh lệch hơn. `grip`: bám chân hơn. `pace`: cú đánh mạnh bay chậm hơn |
+| `LOOT` | 2 | Ăn hôi được nhiều điểm hơn |
 | `PULLS[…].rate` | tổng là 100 | Con đó dễ ra hơn |
 | `PITY` | 4 | Lâu được bảo hiểm 5 sao hơn |
-| `BUFF`, `NERF` | tốc độ ×1,35 và ×0,68 | Trò chơi ngàn năm mạnh hơn, lãnh địa làm yếu ít hơn |
 | `WIN.score` | 11 | Trận dài hơn |
 
 Chơi online thì mọi người phải dùng cùng một bộ số. Đổi số rồi đưa lên web thì tăng `VERSION` trong `src/net.ts`, để người còn mở bản cũ được nhắc tải lại.
 
 ## Kiểm thử
 
-`npm test` chạy 45 bài kiểm tra trong khoảng 20 giây:
+`npm test` chạy 48 bài kiểm tra trong khoảng 20 giây:
 
 - **Vật lý:** độ nảy đúng chuẩn, bóng không xuyên lưới, cú đánh rơi gần điểm ngắm.
 - **Điều khiển:** nhấn nhanh, giữ, chuột phải ra đúng cú; một lần bấm chỉ tính một cú.
@@ -461,7 +475,12 @@ Script cần phông Inter ở `/usr/share/fonts/opentype/inter` (trên Ubuntu c�
 python cong-cu/dung-nguoi.py <thư mục data của repo makehuman> <thư mục data của gói makehuman-data> <thư mục ra>
 ```
 
-Màu áo, kính, kiểu tóc, dáng người, và việc mặc sơ mi hay áo phông của từng nhân vật nằm ở `LOOKS` trong `src/scene.ts`, sửa ở đó không phải dựng lại gì.
+Bộ đồ, màu áo, kính, kiểu tóc và dáng người của từng nhân vật nằm ở `LOOKS` trong `src/characters.ts`, sửa ở đó không phải dựng lại mẫu 3D. Sửa xong thì chụp lại chân dung ở trang chọn nhân vật, cần [Playwright](https://playwright.dev):
+
+```bash
+npm run dev -- --port 5198       # để nguyên cửa sổ này
+node cong-cu/chan-dung.cjs       # chạy ở cửa sổ khác
+```
 
 ## Giới hạn hiện tại
 

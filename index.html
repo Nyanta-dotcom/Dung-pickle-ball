@@ -31,6 +31,43 @@
       .page button:focus { color: var(--ink); background: var(--ball); outline: 0; translate: calc(1.6 * var(--u)) 0; }
       .page button:active { background: #fff; }
       #single, #double { padding-block: calc(0.7 * var(--u)); font-size: calc(3.7 * var(--u)); }
+      /* Màu của từng skill: cảnh ra chiêu và nền chân dung dùng chung. */
+      [data-skill] { --hue: #ffd23f; --back: #1c0740; }
+      [data-skill="gacha"] { --hue: #8fe3ff; --back: #0b2a6b; }
+      [data-skill="rooster"] { --hue: #ffa62e; --back: #7a1208; }
+      [data-skill="holy"] { --hue: #c4f0ff; --back: #0f5a8f; }
+      [data-skill="fog"] { --hue: #ffffff; --back: #35506b; }
+      [data-skill="blame"] { --hue: #ff6a4d; --back: #3a0d08; }
+      [data-skill="cash"] { --hue: #9dffa8; --back: #0c4a26; }
+      [data-skill="cave"] { --hue: #ffb25c; --back: #2b1409; }
+      [data-skill="loot"] { --hue: #bcc3ff; --back: #2b2f86; }
+      .face { --n: 0; display: block; flex: none; background: url(/src/assets/chan-dung.webp) calc(var(--n) * 12.5%) 0 / 900% 100% no-repeat, linear-gradient(160deg, var(--hue), var(--back) 85%); font: italic 900 1em/1 Kanit; text-align: center; color: #fff; }
+      .face:not([data-skill]) { background: #35506b; }
+
+      /* Trang chọn nhân vật: hàng trên là các chỗ trong trận, dưới là bảng chân dung nghiêng như bảng chọn đấu sĩ. */
+      #roster { top: calc(2.2 * var(--u)); gap: calc(0.8 * var(--u)); }
+      #slots { display: flex; gap: calc(0.1 * var(--u)); }
+      #roster #slots button { display: grid; grid-template-columns: auto 1fr; column-gap: calc(0.5 * var(--u)); align-items: end; width: calc(11.25 * var(--u)); padding: 0 0 0 calc(0.5 * var(--u)); clip-path: polygon(calc(0.8 * var(--u)) 0, 100% 0, calc(100% - 0.8 * var(--u)) 100%, 0 100%); white-space: nowrap; font-size: calc(1.3 * var(--u)); line-height: 1.2; background: var(--sign); translate: none; }
+      #roster #slots:has(> :nth-child(-n + 2):last-child) button { width: calc(17 * var(--u)); font-size: calc(1.75 * var(--u)); }
+      #roster #slots button[data-team="1"] { background: #8c2f22; }
+      #roster #slots button.now { background: var(--ball); color: var(--ink); }
+      #roster #slots button:focus { outline: 0; box-shadow: inset 0 calc(-0.45 * var(--u)) 0 #fff; }
+      #slots .face { grid-row: span 2; width: calc(3.4 * var(--u)); height: calc(4.2 * var(--u)); font-size: calc(3 * var(--u)); line-height: calc(4.2 * var(--u)); }
+      #slots small { align-self: start; font-size: 0.88em; font-weight: 400; }
+      #faces { display: grid; grid-template-columns: repeat(5, calc(8.9 * var(--u))); gap: calc(0.55 * var(--u)) calc(0.1 * var(--u)); }
+      #roster #faces button { position: relative; width: calc(9.7 * var(--u)); height: calc(9.6 * var(--u)); padding: 0; overflow: hidden; background: var(--ink); clip-path: polygon(calc(1.3 * var(--u)) 0, 100% 0, calc(100% - 1.3 * var(--u)) 100%, 0 100%); }
+      #roster #faces button:focus { translate: none; background: var(--ball); }
+      #faces .face { width: 100%; height: 100%; font-size: calc(6.5 * var(--u)); line-height: calc(8 * var(--u)); transform-origin: 50% 80%; transition: scale 0.12s; }
+      #faces :focus .face { scale: 1.12; }
+      #faces span { position: absolute; inset: auto 0 0; padding: calc(0.2 * var(--u)) calc(1.2 * var(--u)) calc(0.25 * var(--u)) 0; text-align: center; font-size: calc(1.35 * var(--u)); line-height: 1.25; color: #fff; background: var(--ink); }
+      #faces :focus span { color: var(--ink); background: var(--ball); }
+      #bio { box-sizing: border-box; display: block; width: calc(45.3 * var(--u)); min-height: calc(12.6 * var(--u)); padding: calc(0.8 * var(--u)) calc(1.8 * var(--u)); background: var(--wall); color: var(--ink); font-size: max(13px, 1.5 * var(--u)); }
+      #bio dt { font: italic 900 1.2em/1.2 Kanit; }
+      #bio dt:first-child { font-size: 1.65em; color: var(--ink); }
+      #bio dd + dt { margin-top: 0.3em; }
+      #bio dd::first-letter { text-transform: uppercase; }
+      .last { display: flex; gap: calc(0.8 * var(--u)); }
+      .page .last button { width: auto; font-size: calc(2 * var(--u)); }
       .page h2 { font-size: calc(4.4 * var(--u)); color: #fff; -webkit-text-stroke: 0.15em var(--ink); paint-order: stroke fill; }
       #choices, #enter, #lobby, #join { display: contents; }
       #choices button, #room button:not(.back) { display: flex; justify-content: space-between; align-items: baseline; gap: calc(1.5 * var(--u)); width: calc(37 * var(--u)); padding-block: calc(0.36 * var(--u)); white-space: nowrap; font-size: calc(2.7 * var(--u)); }
@@ -79,24 +116,20 @@
       #ping { position: fixed; left: 16px; bottom: 12px; pointer-events: none; font-size: 14px; text-shadow: 0 1px 2px #000, 0 0 10px #000c; }
       #hint[data-side="0"] { color: #ffb4a6; }
       #hint[data-side="1"] { color: var(--ball); }
-      /* Trong lãnh địa: viền màn hình tối lại. */
-      #shade { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.8s; background: radial-gradient(ellipse at 50% 55%, #2a0f5500 45%, #12052ab8 100%); }
+      /* Trong hang: viền màn hình tối lại. */
+      #shade { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.8s; background: radial-gradient(ellipse at 50% 55%, #1a0f0a00 45%, #0a0506b8 100%); }
       .dark #shade { opacity: 1; }
 
       /* Cảnh ra chiêu: hai dải đen, tên skill đập vào màn hình. --hue là màu của từng skill. */
-      #cast { --hue: #ffd23f; --back: #1c0740; position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
-      #cast[data-skill="gacha"] { --hue: #8fe3ff; --back: #0b2a6b; }
-      #cast[data-skill="domain"] { --hue: #ff8a5c; --back: #2a0a33; }
-      #cast[data-skill="fog"] { --hue: #ffffff; --back: #35506b; }
-      #cast[data-skill="bark"] { --hue: #ff6a4d; --back: #3a0d08; }
+      #cast { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
       #cast::before, #cast::after { content: ""; position: absolute; inset: 0 0 auto; height: 7.5%; background: #05070c; animation: bar 0.18s ease-out backwards; }
       #cast::after { inset: auto 0 0; }
-      #cast[data-far="true"]::before, #cast[data-far="true"]::after, #cast[data-far="true"] #cast-name { display: none; }
+      #cast[data-far="true"]::before, #cast[data-far="true"]::after, #cast[data-far="true"] #cast-name, #cast[data-far="true"] #shouts { display: none; }
       @keyframes bar { from { height: 0; } }
       #cast-name { position: absolute; inset: auto 0 10%; z-index: 1; text-align: center; font: italic 900 calc(7.6 * var(--u))/1.15 Kanit; color: var(--hue); -webkit-text-stroke: 0.14em var(--back); paint-order: stroke fill; animation: slam 0.32s 0.12s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
       @keyframes slam { from { opacity: 0; scale: 2.4; } }
-      #gacha, #woof { display: none; position: absolute; }
-      #cast[data-skill="gacha"] #gacha, #cast[data-skill="bark"] #woof { display: block; }
+      #gacha { display: none; position: absolute; }
+      #cast[data-skill="gacha"] #gacha { display: block; }
       /* Điện thoại quay gacha: máy gacha rung, ánh sáng báo trước số sao, lóe lên rồi hiện thẻ, sau đó trượt xuống. 5 sao thì tới cảnh tua ngược. */
       #cast[data-star="3"] { --glow: #6db8ff; --mid: #4f93e6; --deep: #1f3f9a; --away: 2.15s; }
       #cast[data-star="4"] { --glow: #cf8bff; --mid: #a458ee; --deep: #4a1a9c; --away: 2.15s; }
@@ -125,8 +158,21 @@
       @keyframes show { from { visibility: hidden; } }
       #rewind svg { position: absolute; left: 50%; top: 22%; width: calc(11 * var(--u)); translate: -50% 0; animation: blink 0.3s linear infinite alternate; }
       @keyframes blink { to { opacity: 0.35; } }
-      #woof { inset: 0; font: italic 900 calc(9 * var(--u))/1 Kanit; color: #fff; }
-      #woof b { position: absolute; -webkit-text-stroke: 0.14em #3a0d08; paint-order: stroke fill; animation: slam 0.12s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+      /* Lời thoại lúc ra chiêu: bong bóng truyện tranh. Gà gáy thì là chữ to, ăn hôi thì là tin nhắn nhóm. */
+      #shouts { position: absolute; inset: 0; white-space: nowrap; font: italic 900 calc(4.1 * var(--u))/1.1 Kanit; color: var(--ink); }
+      #shouts b { position: absolute; padding: 0.22em 0.6em; background: #fff; border: 0.1em solid var(--back); border-radius: 0.9em 0.9em 0.9em 0; animation: slam 0.12s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+      #shouts b:empty { display: none; }
+      #shouts b:nth-child(1) { right: 64%; top: 22%; rotate: -8deg; border-radius: 0.9em 0.9em 0 0.9em; animation-delay: 0.05s; }
+      #shouts b:nth-child(2) { left: 62%; top: 18%; rotate: 6deg; animation-delay: 0.3s; }
+      #shouts b:nth-child(3) { right: 66%; top: 44%; rotate: -4deg; font-size: 1.1em; border-radius: 0.9em 0.9em 0 0.9em; animation-delay: 0.6s; }
+      #cast[data-skill="rooster"] #shouts { font-size: calc(11 * var(--u)); color: #fff; }
+      #cast[data-skill="rooster"] #shouts b { padding: 0; background: none; border: 0; -webkit-text-stroke: 0.14em var(--back); paint-order: stroke fill; }
+      #cast[data-skill="rooster"] #shouts b:nth-child(2) { left: 70%; }
+      #cast[data-skill="loot"] #shouts { font: 600 calc(2.3 * var(--u))/1.3 "Bahnschrift", "Segoe UI", system-ui, sans-serif; }
+      #cast[data-skill="loot"] #shouts b { right: auto; left: 7%; top: 26%; rotate: none; padding: 0.55em 1em; font-size: 1em; color: #fff; background: #2b2f86; border: 0; border-left: 0.35em solid var(--ball); border-radius: 0.3em; animation-name: ping; animation-duration: 0.18s; }
+      #cast[data-skill="loot"] #shouts b:nth-child(2) { top: 37%; }
+      #cast[data-skill="loot"] #shouts b:nth-child(3) { top: 48%; }
+      @keyframes ping { from { opacity: 0; translate: -40% 0; } }
 
       /* Ô skill: thanh nền đầy dần theo thời gian hồi. */
       /* Nằm ngoài biên trái, để không che chỗ bóng rơi ở cuối sân. */
@@ -210,7 +256,7 @@
           <rect class="flash" x="16" y="18" width="198" height="364" rx="18" fill="var(--glow)" />
         </svg>
       </div>
-      <div id="woof"><b style="left: 14%; top: 24%; rotate: -12deg; animation-delay: 0.03s">Gâu</b><b style="left: 64%; top: 17%; rotate: 9deg; font-size: 1.2em; animation-delay: 0.25s">Gâu</b><b style="left: 9%; top: 47%; rotate: -5deg; font-size: 1.5em; animation-delay: 0.47s">GÂU!</b></div>
+      <div id="shouts"><b></b><b></b><b></b></div>
       <div id="cast-name"></div>
     </div>
     <div id="hud" hidden><span id="us"></span><b id="mine"></b><b id="theirs"></b><span id="foe"></span></div>
@@ -232,6 +278,13 @@
       <div id="choices"></div>
       <div id="about"><dl></dl></div>
       <button class="back">Quay lại</button>
+    </section>
+    <section id="roster" class="page" hidden>
+      <h2 id="who"></h2>
+      <div id="slots"></div>
+      <div id="faces"></div>
+      <dl id="bio"></dl>
+      <div class="last"><button class="back">Quay lại</button><button id="next">Tiếp tục</button></div>
     </section>
     <section id="room" class="page" hidden>
       <h2>Phòng chơi</h2>

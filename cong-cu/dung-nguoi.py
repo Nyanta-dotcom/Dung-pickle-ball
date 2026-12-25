@@ -6,7 +6,7 @@ Cần numpy và pillow.
 import json, re, struct, sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 REPO, DATA, OUT = map(Path, sys.argv[1:4])
 OUT.mkdir(parents=True, exist_ok=True)
@@ -323,7 +323,7 @@ def write_glb(path, parts, joints, grips):
         extra = v[:, 8 + len(NAMES):]
         for key, morph in zip(('_FAT', '_CHIN'), np.split(extra, extra.shape[1] // 3, 1) if extra.size else ()):
             # Người đầy đặn, cằm nhọn: độ lệch vị trí và pháp tuyến, game nhân với một hệ số rồi cộng vào.
-            if name in ('shoes', 'hair', 'short') or np.abs(morph).max() < 2e-3:
+            if name in ('shoes', 'hair', 'short', 'messy', 'fluffy', 'nape', 'bangs', 'suit', 'jacket') or np.abs(morph).max() < 2e-3:
                 continue
             _, one, same = np.unique(np.round(v[:, :3], 5), axis=0, return_index=True, return_inverse=True)
             faces = same.ravel()[inv].reshape(-1, 3)
@@ -422,7 +422,7 @@ def direction(side, a, e):
 
 
 def hair_kit(body, joints, seed, scalp, pad=.009):
-    """Dựng lớp lót ôm hộp sọ, rồi trả về bộ đồ nghề để đặt từng lọn lên trên. scalp(a): góc ngẩng thấp nhất mà tóc phủ tới. pad: lớp lót dày bao nhiêu mét."""
+    """Dựng lớp lót ôm hộp sọ, rồi trả về bộ đồ nghề để đặt từng lọn lên trên. scalp(a): góc ngẩng thấp nhất mà tóc phủ tới; None: không lót, để làm mảng tóc đắp thêm lên kiểu khác. pad: lớp lót dày bao nhiêu mét."""
     is_head = weights[:, NAMES.index('head')] > .5
     centre = joints['head'] + [0, .055, .0]
     skull = body[is_head] - centre
@@ -439,7 +439,7 @@ def hair_kit(body, joints, seed, scalp, pad=.009):
 
     # Lớp lót.
     rows, cols = 10, 28
-    for side in (-1, 1):
+    for side in (-1, 1) if scalp else ():
         start = len(pos)
         for c in range(cols + 1):
             a = np.pi * c / cols
@@ -575,6 +575,66 @@ def crop_hair(body, joints):
     return done()
 
 
+def messy_hair(body, joints):
+    """Tóc dài vừa, bồng và rối: rẽ lệch bên trái, phần trên dày hẳn lên, ngọn chỉa ra nhiều hướng, vài lọn rơi xuống trán."""
+    lock, noise, done, rad = short_sides(body, joints, 21)
+    for lift, reach, dark in ((.012, 14, .4), (.021, 27, .15), (.028, 42, 0)):
+        for i in range(34):
+            t = (i + .5 + noise(.3)) / 34
+            front = np.clip(1 - t / .5, 0, 1)
+            lock(direction(1, rad(20 + 134 * t), rad(62 + noise(4))), direction(-1, rad(30 + 124 * t + noise(9)), rad(reach + noise(8))),
+                 .0105 * (1 + noise(.3)), lift * (1 + .45 * front) + noise(.003), .005 * (1 + noise(.6)), 0, dark, 0, 8)
+    # Bên ngôi ngắn hơn, đổ xuống che nửa trên của tai.
+    for i in range(24):
+        a = rad(26 + 130 * (i + .5 + noise(.3)) / 24)
+        lock(direction(1, a - rad(5), rad(66 + noise(4))), direction(1, a, rad(17 + noise(7))), .0105 * (1 + noise(.3)), .015 + noise(.003), .005 * (1 + noise(.6)), 0, .1, 0, 7)
+    # Mái: chân ở mép trán, vồng lên rồi đổ chéo xuống.
+    for i in range(20):
+        x = 26 - 62 * (i + .5 + noise(.3)) / 20
+        lock(direction(np.sign(x), rad(abs(x)), rad(52 + noise(2))), direction(-1, rad(30 - x * .8 + noise(8)), rad(29 + noise(8))), .0085 * (1 + noise(.3)), .030 + noise(.005), .012 * (1 + noise(.6)), 0, 0, 0, 8)
+    return done()
+
+
+def fluffy_hair(body, joints):
+    """Tóc bồng rẽ ngôi giữa, hai bên cắt gọn: phần trên rủ hai bên tới ngang thái dương, vài lọn mái chạm lông mày."""
+    lock, noise, done, rad = short_sides(body, joints, 33)
+    for side in (-1, 1):
+        for count, low, lift, dark in ((26, 0, .013, .4), (22, 13, .021, .15), (18, 28, .028, 0)):
+            for i in range(count):
+                deg = 10 + 166 * (i + .5 + noise(.3)) / count
+                top = rad(np.interp(deg, [0, 60, 120, 180], [54, 76, 104, 126]))
+                end = np.interp(deg, [0, 20, 45, 80, 120, 180], [22, 15, 9, 16, 12, 2]) + low + noise(5)
+                lock(norm(np.array([side * .05 + noise(.05), np.sin(top), np.cos(top) + noise(.06)])), direction(side, rad(deg), rad(end)),
+                     .0115 * (1 + noise(.3)), lift + noise(.003), np.interp(deg, [0, 40, 90, 180], [.004, .012, .015, .009]) * (1 + noise(.6)), 0, dark, 0, 8)
+        for a, end in ((8, 13), (15, 6), (24, 3)):
+            lock(norm(np.array([side * .04, .82, .57])), direction(side, rad(a + noise(2)), rad(end + noise(3))), .0055, .021, .003)
+    return done()
+
+
+def nape_hair(body, joints):
+    """Mảng đắp thêm: đuôi tóc dài sau gáy và lọn dài sau tai, cho kiểu mullet."""
+    lock, noise, done = hair_kit(body, joints, 41, None)
+    rad = np.radians
+    for side in (-1, 1):
+        for count, first, last, high, drop, lift in ((20, 112, 180, 8, .062, .010), (16, 116, 180, 26, .045, .016)):
+            for i in range(count):
+                deg = first + (last - first) * (i + .5 + noise(.3)) / count
+                lock(direction(side, rad(deg - 4), rad(high + 22 + noise(5))), direction(side, rad(deg), rad(-33 + noise(5))), .0095 * (1 + noise(.3)), lift + noise(.002), .010 * (1 + noise(.6)), 0, .15,
+                     drop * np.interp(deg, [110, 130, 180], [.3, .9, 1]) * (1 + noise(.2)), 8)
+    return done()
+
+
+def bangs_hair(body, joints):
+    """Mảng đắp thêm: mái thẳng, dày, rủ xuống ngang lông mày."""
+    lock, noise, done = hair_kit(body, joints, 47, None)
+    rad = np.radians
+    for count, low, lift, dark in ((30, 13, .012, .3), (24, 22, .017, .1)):
+        for i in range(count):
+            x = -56 + 112 * (i + .5 + noise(.3)) / count
+            lock(norm(np.array([x / 130, .95, .25 + noise(.05)])), direction(1 if x > 0 else -1, rad(abs(x)), rad(low - abs(x) * .05 + noise(2.5))), .0078 * (1 + noise(.25)), lift + noise(.0015), .001, 0, dark, 0, 8)
+    return done()
+
+
 def paint_hair(name):
     """Ảnh sợi tóc đen chạy dọc từ chân tới ngọn."""
     rng = np.random.default_rng(4)
@@ -611,7 +671,7 @@ def necktie(cloth, joints):
 
 
 def person(name, targets, suit, shoes, hair, brow, hem, sleeve=None, student=False):
-    """student: thêm cà vạt, tóc rẽ ngôi, cùng áo phông (tee) và hai kiểu tóc ngắn (short, crop) để game thay cho nhau."""
+    """student: thêm cà vạt, tóc rẽ ngôi, cùng các bộ quần áo và kiểu tóc khác để game thay cho nhau."""
     body = shape(targets)
     joints, grips = hands(body)
     knee, hip = joints['calfL'][1], joints['thighL'][1]
@@ -647,11 +707,22 @@ def person(name, targets, suit, shoes, hair, brow, hem, sleeve=None, student=Fal
     extra, tee = {}, None
     if student:
         tee, under = dress('male_casualsuit06', None)
-        hidden &= under  # da dùng chung cho cả hai bộ
-        extra = {'tie': necktie(cloth, joints), 'tee': tee, 'short': swept_hair(body, joints), 'crop': crop_hair(body, joints)}
+        (vest, under2), (jacket, under3) = dress('male_elegantsuit01', None), dress('male_casualsuit05', None)
+        hidden &= under & under2 & under3  # da dùng chung cho mọi bộ
+        extra = {'tie': necktie(cloth, joints), 'tee': tee, 'suit': vest, 'jacket': jacket, 'short': swept_hair(body, joints), 'crop': crop_hair(body, joints),
+                 'messy': messy_hair(body, joints), 'fluffy': fluffy_hair(body, joints), 'nape': nape_hair(body, joints), 'bangs': bangs_hair(body, joints)}
     hidden[foot['hide']] = True
+    seen, bare = ~hidden[base['fvert'].astype(int)].all(1), np.zeros(len(base['fvert']), bool)
+    if student:
+        # Cánh tay trần để riêng, mặc áo dài tay thì ẩn đi cho da khỏi lòi qua vải. Mối nối nằm dưới băng cổ tay.
+        arm = np.zeros(N, bool)
+        for S in 'LR':
+            a, b = joints[f'lowerarm{S}'], joints[f'hand{S}']
+            arm |= (weights[:, [NAMES.index(f'upperarm{S}'), NAMES.index(f'lowerarm{S}')]].sum(1) > .5) & ((body - a) @ (b - a) / ((b - a) @ (b - a)) < .85)
+        bare = arm[base['fvert'].astype(int)].all(1)
+        extra['arms'] = body_part(body, seen & bare)
     write_glb(OUT / f'{name}.glb', {
-        'skin': body_part(body, ~hidden[base['fvert'].astype(int)].all(1)), 'cloth': cloth, 'shoes': simple(foot), 'hair': curtain_hair(body, joints) if student else simple(fit(f'hair/{hair}', body)),
+        'skin': body_part(body, seen & ~bare), 'cloth': cloth, 'shoes': simple(foot), 'hair': curtain_hair(body, joints) if student else simple(fit(f'hair/{hair}', body)),
         'eyes': simple(eyes), 'brows': simple(brows), 'band': join(wristband(body, joints, 'L'), wristband(body, joints, 'R')), **extra,
     }, joints, grips)
     return cloth, joints, tee
@@ -736,6 +807,21 @@ def paint_suit(name, suit, cloth, joints, main, accent, shorts, plain=False, tri
     save(Image.fromarray(np.clip(colour, 0, 255).astype('u1')), name, 512, 86)
 
 
+def dye(name, suit, main, areas):
+    """Nhuộm lại ảnh vải gốc, giữ đường may và nếp gấp. areas: (trái, trên, phải, dưới, màu, giữ hoa văn), tọa độ 0-1 trên ảnh."""
+    size = 1024
+    image = Image.open(DATA / f'clothes/{suit}/{suit}_diffuse.png').convert('L').resize((size, size), Image.LANCZOS)
+    grey, cloth = np.asarray(image, float) + 1, np.asarray(image, float) > 24
+    blur = lambda a: np.asarray(Image.fromarray(np.clip(a, 0, 255).astype('u1')).filter(ImageFilter.BoxBlur(18)), float)
+    detail = np.where(cloth, np.clip(grey * blur(cloth * 255.) / np.maximum(blur(grey * cloth), 1) / 255, .5, 1.35), 1)
+    colour = np.broadcast_to(np.asarray(main, float), (size, size, 3)).copy()
+    for x0, y0, x1, y1, c, keep in areas:
+        box = np.s_[int(y0 * size):int(y1 * size), int(x0 * size):int(x1 * size)]
+        colour[box] = c
+        detail[box] = 1 + (detail[box] - 1) * keep
+    save(Image.fromarray(np.clip(colour * (1 + (detail - 1) * .8)[..., None], 0, 255).astype('u1')), name, 512, 86)
+
+
 male, female = 'macrodetails/universal-male-young', 'macrodetails/universal-female-young'
 MEN = {
     'buata': dict(targets={'macrodetails/african-male-young': 1, f'{male}-maxmuscle-averageweight': 1}, hair='afro01', shoes='shoes05', brow='eyebrow006'),
@@ -760,6 +846,16 @@ cloth, joints, tee = person('tanbinh', STUDENT,
 paint_suit('tanbinh-ao', 'male_casualsuit01', cloth, joints, (236, 237, 246), (0, 0, 0), (30, 33, 48), plain=True)
 paint_suit('ao-phong', 'male_casualsuit06', tee, joints, (240, 239, 236), (196, 30, 62), (34, 42, 66), plain=True, trim=.02)
 paint_suit('ao-phong-tron', 'male_casualsuit06', tee, joints, (242, 242, 244), (0, 0, 0), (27, 27, 31), plain=True, trim=1e-6)
+# Áo khoác đen mở cúc: cổ, thân áo trong, quần. Cổ áo trong của Tee nhuộm đen thành cổ đứng của áo khoác.
+necks, fronts, legs = ((0, .1, .165, .175), (0, .178, .21, .23), (.6, .55, .81, .63)), ((.57, 0, .7, .31), (.83, .24, .97, .56)), (0, .55, .6, 1)
+for name, main, neck, front, leg in (('ao-khoac-be', (27, 27, 30), (24, 24, 27), (214, 178, 132), (34, 36, 44)), ('ao-khoac-than', (24, 25, 29), (52, 54, 62), (52, 54, 62), (30, 32, 40))):
+    dye(name, 'male_casualsuit05', main, [(*box, neck, 0) for box in necks] + [(*box, front, 0) for box in fronts] + [(*legs, leg, .7)])
+# Âu phục đen có sẵn sơ mi trắng: cà vạt sọc tô thành đen, thêm khăn trắng ở túi ngực trái.
+vest = Image.open(DATA / 'clothes/male_elegantsuit01/male_elegantsuit01_diffuse.png').convert('RGB').resize((1024, 1024), Image.LANCZOS)
+draw = ImageDraw.Draw(vest)
+draw.polygon([(395, 92), (415, 83), (421, 90), (421, 102), (416, 114), (400, 154), (369, 191), (376, 136), (389, 106)], (22, 22, 26))
+draw.polygon([(644, 229), (655, 222), (664, 226), (674, 219), (687, 228), (687, 236), (644, 237)], (238, 238, 240))
+save(vest, 'vest', 512, 86)
 paint_hair('toc-hoc-sinh')
 weights = weights[:, :len(NAMES)]
 cloth, joints, tee = person('conloc', {'macrodetails/caucasian-female-young': .5, 'macrodetails/asian-female-young': .5, f'{female}-averagemuscle-averageweight': 1},

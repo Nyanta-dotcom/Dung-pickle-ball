@@ -50,7 +50,7 @@ export async function createArena(scene: THREE.Scene, renderer: THREE.WebGLRende
     return { mesh: file.scene.getObjectByName(name)!, at, rest: at.array.slice(), limp: { canh: 0.035, cay: 0.012 }[name.split('-')[0]] ?? 0, phase: i * 1.9 };
   });
   const sides = ['dat-trai', 'dat-phai'].map((name) => part(name, leafy, -20)); // mặt đất hai bên sát máy quay
-  const campus = new THREE.Group(); // mọi thứ trừ lưới: ẩn đi khi vào lãnh địa
+  const campus = new THREE.Group(); // mọi thứ trừ lưới: ẩn đi khi vào hang
   campus.add(land, things, ...sides, ...swaying.map((t) => t.mesh));
   scene.add(campus);
 

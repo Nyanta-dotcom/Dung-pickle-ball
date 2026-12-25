@@ -4,8 +4,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { canvasTexture, createArena, PEAK_ENV, SUN } from './arena.ts';
-import { createPerson, type Look } from './characters.ts';
-import { BALL_R, C, CAST, CHARGE, COURT, HIT_Y, ME, SERVE, SKILLS, STEP } from './constants.ts';
+import { createPerson, LOOKS } from './characters.ts';
+import { BALL_R, C, CAST, CHARGE, COURT, HIT_Y, ME, SERVE, SKILLS, STEP, type Skill } from './constants.ts';
 import { createEffects } from './effects.ts';
 import { createMagic, OPEN_AT } from './magic.ts';
 import { clamp, lerp, predictPath, sign, teamOf, type GameEvent, type Point, type Sample, type Side, type Vec } from './physics.ts';
@@ -16,26 +16,31 @@ import { rewinds, sceneTime, skillOf } from './skills.ts';
 import type { View } from './stroke.ts';
 
 const BALL_SCALE = 1.4; // vẽ bóng to hơn thật cho dễ nhìn, và càng xa máy quay càng to thêm
-/** Vẻ ngoài của từng nhân vật, cùng thứ tự với CAST trong constants.ts. */
-const LOOKS: Look[] = [
-  { shirt: '#dedcda', accent: 0x2fbf71, tie: false, cut: 'short', hair: new THREE.Color(2.4, 1.75, 1.35), pale: false, tee: 'rim' },
-  { shirt: '#d6d6e0', accent: 0x3a6bff, tie: true, cut: 'crop', hair: new THREE.Color(1.25, 1.3, 1.5), pale: true, glasses: true, plump: 1 },
-  { shirt: '#dfe0e2', accent: 0xe5262f, tie: false, cut: 'crop', hair: '#ffffff', pale: false, tee: 'plain', shoes: '#3a3a40', plump: -0.4 },
-  { shirt: '#b9aee6', accent: 0x9b5cff, tie: false, cut: 'short', hair: '#ffffff', pale: true, glasses: true, chin: 1 },
-  { shirt: '#d3d0de', accent: 0xffc928, tie: true, cut: 'hair', hair: '#ffffff', pale: true },
-];
+/** Dáng của người ra chiêu. pose: tay trái làm gì. from: từ giây thứ mấy thì ra oai, theo kiểu ăn mừng nào (mood, xem characters.ts). */
+const STANCE: Record<Skill, { pose?: View['pose']; from?: number; mood?: number }> = {
+  gacha: { pose: 'phone' },
+  loot: { pose: 'phone' },
+  cave: { pose: 'sign' },
+  puzzle: { from: 1.05, mood: 2 },
+  fog: { from: 0.4, mood: 2 },
+  holy: { from: 0.95, mood: 2 },
+  rooster: { from: 0, mood: 0 },
+  cash: { from: 0.4, mood: 0 },
+  blame: { from: 0, mood: 1 },
+};
 const OUT = 0xff4030; // màu dấu rơi khi bóng sẽ ra ngoài
 const MATE = 0x9fd0ff; // màu dấu rơi khi bóng của đồng đội
-/** Chỗ đứng ngoài trận theo số người đang đứng: một người, hai người, hay đủ hai đội (người chơi và đồng đội bên trái). */
+/** Chỗ đứng ngoài trận theo số người đang đứng: một, hai, ba người, hay đủ hai đội (người chơi và đồng đội bên trái). */
 const STAGE: Record<number, { x: number; z: number }[]> = {
   1: [{ x: 1.1, z: 7.2 }],
   2: [{ x: 0.55, z: 7.1 }, { x: 1.85, z: 7.1 }],
+  3: [{ x: 0.45, z: 6 }, { x: 2.15, z: 6 }, { x: 1.15, z: 5.5 }],
   4: [{ x: 0.45, z: 6 }, { x: 2.15, z: 6 }, { x: 1.15, z: 5.5 }, { x: 2.85, z: 5.5 }],
 };
 /** Quay ngược thời gian: tua lại pha bóng trong chừng này giây, xong trước khi cảnh hết một chút. */
 const REWIND = { time: 1.35, rest: 0.25 };
 const TAPE = 1500; // khung hình giữ lại để tua
-const MOON = new THREE.Color(0.42, 0.5, 1); // ánh sáng trong lãnh địa
+const MOON = new THREE.Color(0.42, 0.5, 1); // ánh sáng trong hang
 const makeView = (): View => ({
   x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, serve: false, offer: false, over: false, happy: false, calm: false, mood: 0, pose: null,
 });
@@ -254,12 +259,12 @@ export async function createScene(canvas: HTMLCanvasElement) {
     const p = w.players[i];
     const side = teamOf(i);
     const skill = g.act?.by === i ? skillOf(g, i) : null;
-    people[i].setAwake(skill === 'puzzle' ? clamp((g.timer - 0.3) / 0.8, 0, 1) : +(p.buff > 0));
+    people[i].setAwake(skill === 'puzzle' ? clamp((g.timer - 0.3) / 0.8, 0, 1) : +!!p.fx.puzzle);
     if (skill && g.timer < SKILLS[skill].close) {
       // Ra chiêu: quay mặt về máy quay, mỗi skill một dáng.
-      const armed = skill === 'bark' || (skill === 'puzzle' && g.timer > 1.05) || (skill === 'fog' && g.timer > 0.4);
-      Object.assign(v, { x: p.pos.x, z: p.pos.z }, still, { over: armed, happy: true, calm: !armed, mood: skill === 'bark' ? 1 : 2 });
-      v.pose = skill === 'gacha' ? 'phone' : skill === 'domain' ? 'sign' : null;
+      const { pose = null, from = Infinity, mood = 2 } = STANCE[skill];
+      const armed = g.timer > from;
+      Object.assign(v, { x: p.pos.x, z: p.pos.z }, still, { over: armed, happy: true, calm: !armed, mood, pose });
       Object.assign(v.ball, { x: eye.x, y: eye.y, z: eye.z });
       people[i].update(v, dt, false);
       return;
@@ -281,6 +286,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
     v.over = (g.state === 'point' && g.timer > 0.3) || g.state === 'win' || g.state === 'lose';
     v.happy = g.loser !== side;
     v.mood = g.score[0] + g.score[1] * 2 + i;
+    if (p.fx.blame) Object.assign(v, { over: true, happy: false, mood: 0 }); // suy sụp: gục người chống gối
     people[i].update(v, dt, side === 0);
   }
 
@@ -318,7 +324,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
     draw(g: Game, intent: Intent, dt: number, realDt: number) {
       const act = g.act && skillOf(g, g.act.by);
       const close = !!act && g.timer < SKILLS[act].close; // máy quay đang ở gần người ra chiêu
-      const caught = act === 'domain' && g.timer > OPEN_AT + 0.6 ? [g.act!.by, g.act!.foe] : null;
+      const caught = act === 'cave' && g.timer > OPEN_AT + 0.6 ? [g.act!.by, g.act!.foe] : null;
       if (g.state === 'rally' && last === 'serve') tape = [];
       if (g.state === 'rally' || g.state === 'point') tape.length < TAPE && tape.push({ ball: { ...g.world.ball.pos }, at: g.world.players.map((p) => ({ ...p.pos })) });
       if (g.state !== 'skill') last = g.state;
@@ -347,7 +353,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
       const unseen = w.live && (blind(w, 0) || (act === 'fog' && teamOf(g.act!.by) === 1 && behindFog(w, 0))); // bóng còn trong sương
       const holding = g.state === 'serve' || g.state === 'menu' || !!act || unseen;
       if (holding) effects.clear(pos);
-      const shake = Math.max(effects.update(pos, dt, !holding), act === 'bark' && close ? 0.9 : 0, act === 'domain' && close && g.timer > OPEN_AT ? 0.5 : 0);
+      const shake = Math.max(effects.update(pos, dt, !holding), act === 'blame' && close ? 0.9 : 0, act === 'cave' && close && g.timer > OPEN_AT ? 0.5 : 0);
 
       ball.position.copy(pos);
       ball.rotation.x += (w.ball.vel.z / BALL_R) * dt * 0.25; // lăn chậm hơn thật để mắt kịp thấy lỗ bóng
@@ -369,7 +375,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
         landing.material.color.set(!landsIn(w, land.x, land.z) ? OUT : w.taker === 0 ? 0xffdf3f : MATE);
       }
       const target = g.state === 'serve' && w.server === 0 ? serveAim(w, intent.aim) : intent.aim;
-      const watching = outside(w, 0); // mình đang bị để lại ngoài lãnh địa
+      const watching = outside(w, 0); // mình đang bị để lại ngoài hang
       aim.visible = (g.state === 'serve' || g.state === 'rally' || g.state === 'point') && !watching;
       aim.position.set(target.x, 0.022, target.z);
       aim.scale.setScalar(clamp((eye.z - target.z) / 10, 1, 1.7)); // ở xa thì to hơn cho dễ thấy
@@ -392,7 +398,10 @@ export async function createScene(canvas: HTMLCanvasElement) {
       // Trang chủ: máy quay thấp và gần, nhân vật ở nửa phải, tòa nhà phía sau.
       if (menu) goal.set(Math.sin(t * 0.0002) * 0.12, 1.4, stage.length > 1 ? 10.8 : 9.75);
       else if (star) goal.set(star.x + 0.35 - g.timer * 0.12, 1.42, star.z + 2.5 - g.timer * 0.16);
-      else goal.set(me.pos.x * 0.8, 4, Math.max(me.pos.z, 3.2) + 5.1);
+      else {
+        const { x, z } = watching ? w.players[2].pos : me.pos; // đứng ngoài thì xem đồng đội đánh
+        goal.set(x * 0.8, 4, Math.max(z, 3.2) + 5.1);
+      }
       eye.lerp(goal, k);
       if (menu) goal.set(eye.x * 0.4, 1.7, eye.z - 14);
       else if (star) goal.set(star.x, 1.32, star.z);

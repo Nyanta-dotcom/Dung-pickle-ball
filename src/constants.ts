@@ -76,45 +76,72 @@ export const LEVELS: Level[] = [
   { name: 'Khó', about: 'Máy phản xạ nhanh, lên lưới chờ đập và luôn tìm chỗ trống.', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.6, lob: 0.1, net: 0.95, power: 0.6, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 8 },
 ];
 
-/** Một con trong máy gacha của Lộc. rate: phần trăm quay ra. foes: tác dụng lên cả đội bên kia, không thì lên người quay. speed, error: nhân với sức chạy và sai số. */
-export type Pull = { name: string; star: 3 | 4 | 5; rate: number; about: string; foes: boolean; speed: number; error: number };
-/** Con 5 sao không đổi chỉ số mà quay ngược thời gian. */
+/**
+ * Tác dụng của skill lên một người. to: lên chính người ra chiêu, cả đội mình, hay cả đội bên kia.
+ * speed, error, grip, pace: nhân với sức chạy, sai số, độ bám chân, giây bay của cú đánh mạnh.
+ */
+export type Effect = { to: 'self' | 'team' | 'foes'; speed?: number; error?: number; grip?: number; pace?: number };
+export type Mark = 'chick' | 'cat' | 'snail' | 'fox' | 'owl' | 'puzzle' | 'rooster' | 'holy' | 'meat' | 'cash' | 'blame' | 'cave' | 'loot';
+export const EFFECTS: Record<Mark, Effect> = {
+  chick: { to: 'self', speed: 1.15 },
+  cat: { to: 'self', error: 0.55 },
+  snail: { to: 'foes', speed: 0.86 },
+  fox: { to: 'self', speed: 1.28, error: 0.3 },
+  owl: { to: 'foes', speed: 0.75, error: 1.7 },
+  puzzle: { to: 'self', speed: 1.35, error: 0.12 },
+  rooster: { to: 'team', error: 0.5, pace: 0.8 },
+  holy: { to: 'team', speed: 1.06, error: 0.65 },
+  meat: { to: 'foes', speed: 0.9, error: 1.3 },
+  cash: { to: 'foes', grip: 0.55, error: 1.4 },
+  blame: { to: 'foes', speed: 0.45 }, // và không vung vợt được, xem stepPlayer
+  cave: { to: 'foes', speed: 0.68, error: 1.9 }, // chỉ người bị bắt vào hang
+  loot: { to: 'self' }, // đội mình thắng pha này thì được LOOT điểm
+};
+export const LOOT = 2;
+
+/** Một con trong máy gacha của Lộc. rate: phần trăm quay ra. Con 5 sao không có tác dụng nào, nó quay ngược thời gian. */
+export type Pull = { name: string; star: 3 | 4 | 5; rate: number; about: string; mark?: Mark };
 export const PULLS: Pull[] = [
-  { name: 'Gà con', star: 3, rate: 20, about: 'chạy nhanh hơn một chút', foes: false, speed: 1.15, error: 1 },
-  { name: 'Mèo mướp', star: 3, rate: 20, about: 'đánh chuẩn hơn một chút', foes: false, speed: 1, error: 0.55 },
-  { name: 'Ốc sên', star: 3, rate: 20, about: 'chạy chậm lại một chút', foes: true, speed: 0.86, error: 1 },
-  { name: 'Cáo lửa', star: 4, rate: 15, about: 'chạy nhanh và đánh chuẩn hơn nhiều', foes: false, speed: 1.28, error: 0.3 },
-  { name: 'Cú tuyết', star: 4, rate: 15, about: 'chạy chậm và đánh lệch nhiều', foes: true, speed: 0.75, error: 1.7 },
-  { name: 'Rimuru', star: 5, rate: 10, about: 'quay ngược thời gian về đầu pha', foes: false, speed: 1, error: 1 },
+  { name: 'Gà con', star: 3, rate: 20, about: 'chạy nhanh hơn một chút', mark: 'chick' },
+  { name: 'Mèo mướp', star: 3, rate: 20, about: 'đánh chuẩn hơn một chút', mark: 'cat' },
+  { name: 'Ốc sên', star: 3, rate: 20, about: 'chạy chậm lại một chút', mark: 'snail' },
+  { name: 'Cáo lửa', star: 4, rate: 15, about: 'chạy nhanh và đánh chuẩn hơn nhiều', mark: 'fox' },
+  { name: 'Cú tuyết', star: 4, rate: 15, about: 'chạy chậm và đánh lệch nhiều', mark: 'owl' },
+  { name: 'Rimuru', star: 5, rate: 10, about: 'quay ngược thời gian về đầu pha' },
 ];
 export const PITY = 4; // lần quay thứ mấy thì chắc chắn 5 sao, nếu các lần trước đều trượt
 const odds = (star: number) => `${star} sao (${PULLS.reduce((sum, p) => sum + (p.star === star ? p.rate : 0), 0)}%)`;
 
-export type Skill = 'gacha' | 'domain' | 'puzzle' | 'fog' | 'bark';
+export type Skill = 'gacha' | 'cave' | 'puzzle' | 'fog' | 'rooster' | 'holy' | 'blame' | 'cash' | 'loot';
 /**
  * cool: giây hồi chiêu, càng mạnh thì càng lâu, chỉnh theo kết quả cho máy đấu máy.
- * scene: giây của cảnh ra chiêu, lúc đó cả sân đứng yên. close: máy quay ở gần người ra chiêu tới giây này, phần còn lại để người chơi nhìn lại sân. last: tác dụng bao nhiêu giây, chỉ tính lúc bóng đang đánh; riêng Trò chơi ngàn năm và các con gacha hết giờ giữa pha thì giữ tới hết pha.
+ * scene: giây của cảnh ra chiêu, lúc đó cả sân đứng yên. close: máy quay ở gần người ra chiêu tới giây này, phần còn lại để người chơi nhìn lại sân. last: tác dụng bao nhiêu giây, chỉ tính lúc bóng đang đánh; hết giờ giữa pha thì giữ tới hết pha, trừ sương mù và lời chửi. 0: đúng một pha. marks: để lại tác dụng nào.
  */
-export const SKILLS: Record<Skill, { name: string; about: string; when: string; cool: number; scene: number; close: number; last: number }> = {
-  gacha: { name: 'Gacha đến chết', about: `${odds(3)} giúp chút ít, ${odds(4)} giúp nhiều, ${odds(5)} là Rimuru: quay ngược thời gian, lấy lại điểm vừa mất. Trượt ${PITY - 1} lần thì lần sau chắc chắn 5 sao.`, when: 'Dùng khi bóng đang đánh hoặc khi vừa mất điểm', cool: 35, scene: 2.5, close: 1.9, last: 10 },
-  domain: { name: 'Bành trướng lãnh địa', about: 'Kéo một đối thủ sang thế giới khác đấu tay đôi trong một pha. Trong đó họ chạy chậm và đánh kém chính xác.', when: 'Lãnh địa mở ở đầu pha tới', cool: 55, scene: 2.6, close: 1.85, last: 0 },
-  puzzle: { name: 'Trò chơi ngàn năm', about: 'Đeo Trò chơi ngàn năm: chạy nhanh hơn và đánh chuẩn hơn nhiều, ít nhất tới hết pha.', when: '', cool: 60, scene: 2, close: 1.5, last: 10 },
-  fog: { name: 'Sương mù', about: 'Sương mù phủ kín lưới. Đối thủ không thấy bóng cho tới khi bóng bay ra khỏi sương.', when: '', cool: 72, scene: 1.8, close: 1.1, last: 8 },
-  bark: { name: 'Mồm theo chó', about: 'Sủa một tràng làm cả đội bên kia giật mình, đứng khựng lại.', when: 'Dùng khi bóng đang đánh', cool: 40, scene: 1.3, close: 0.8, last: 0.6 },
+export const SKILLS: Record<Skill, { name: string; about: string; when: string; cool: number; scene: number; close: number; last: number; marks: Mark[] }> = {
+  gacha: { name: 'Gacha đến chết', about: `${odds(3)} giúp chút ít, ${odds(4)} giúp nhiều, ${odds(5)} là Rimuru: quay ngược thời gian, lấy lại điểm vừa mất. Trượt ${PITY - 1} lần thì lần sau chắc chắn 5 sao.`, when: 'Dùng khi bóng đang đánh hoặc khi vừa mất điểm', cool: 35, scene: 2.5, close: 1.9, last: 10, marks: [] },
+  cave: { name: 'Lừa vào hang', about: 'Dụ một đối thủ vào hang đấu tay đôi trong một pha. Trong hang họ chạy chậm và đánh kém chính xác.', when: 'Hang mở ở đầu pha tới', cool: 50, scene: 2.6, close: 1.85, last: 0, marks: [] },
+  puzzle: { name: 'Trò chơi ngàn năm', about: 'Đeo Trò chơi ngàn năm: chạy nhanh hơn và đánh chuẩn hơn nhiều, ít nhất tới hết pha.', when: '', cool: 60, scene: 2, close: 1.5, last: 10, marks: ['puzzle'] },
+  fog: { name: 'Sương mù', about: 'Sương mù phủ kín lưới. Đối thủ không thấy bóng cho tới khi bóng bay ra khỏi sương.', when: '', cool: 72, scene: 1.8, close: 1.1, last: 8, marks: [] },
+  rooster: { name: 'Hùng kê quyền', about: 'Bài võ gà chọi của đất võ Bình Định: cú đánh mạnh của đội mình bay nhanh và chuẩn hơn nhiều, ít nhất tới hết pha.', when: '', cool: 57, scene: 1.9, close: 1.35, last: 10, marks: ['rooster'] },
+  holy: { name: 'Nước thánh, thịt chó', about: 'Nước thánh giúp cả đội chạy nhanh và đánh chuẩn hơn. Thịt chó làm đội bên kia thèm, chạy chậm và đánh lệch.', when: '', cool: 54, scene: 2, close: 1.4, last: 8, marks: ['holy', 'meat'] },
+  blame: { name: 'Chửi cho suy sụp', about: 'Chửi một tràng làm cả đội bên kia suy sụp: lê từng bước và không vung vợt nổi trong chốc lát.', when: 'Dùng khi bóng đang đánh', cool: 58, scene: 1.6, close: 1.1, last: 1, marks: ['blame'] },
+  cash: { name: 'Vung tiền như rác', about: 'Rải tiền kín sân bên kia. Đối thủ giẫm lên tiền thì trượt chân, khó dừng, khó đổi hướng và đánh lệch.', when: '', cool: 45, scene: 1.8, close: 1.1, last: 10, marks: ['cash'] },
+  loot: { name: 'Ăn hôi', about: `Gọi cả group vào ăn hôi: đội mình thắng pha này thì được ${LOOT} điểm. Thua thì coi như mất lượt.`, when: 'Dùng lúc chờ giao bóng', cool: 36, scene: 1.8, close: 1.2, last: 0, marks: ['loot'] },
 };
-/** Mỗi lần dùng skill thì nhân với sức chạy và sai số của người đó. */
-export const BUFF = { speed: 1.35, error: 0.12 };
-export const NERF = { speed: 0.68, error: 1.9 };
 /** Tường sương ở lưới: dày tới đâu mỗi bên, cao bao nhiêu mét. */
 export const FOG = { deep: 1.5, high: 3.3 };
 
-/** Năm nhân vật chỉ khác nhau vẻ ngoài và skill. */
+/** Các nhân vật chỉ khác nhau vẻ ngoài và skill. */
 export type Person = { who: string; short: string; nick?: string; style: string; skill: Skill };
 export const CAST: Person[] = [
-  { who: 'Phú Bình Định', short: 'Phú', style: 'gáy to, đánh gà', skill: 'domain' },
+  { who: 'Phú Bình Định', short: 'Phú', style: 'gáy to, đánh gà', skill: 'rooster' },
   { who: 'Lộc Vua Gacha', short: 'Lộc', style: 'gacha đến chết', skill: 'gacha' },
-  { who: 'Six Cau', short: 'Six Cau', nick: 'trùm thịt chó', style: 'tâm theo thánh, mồm theo chó', skill: 'bark' },
+  { who: 'Six Cau', short: 'Six Cau', nick: 'trùm thịt chó', style: 'tâm theo thánh, mồm theo chó', skill: 'holy' },
   { who: 'ThinCao', short: 'ThinCao', nick: 'ThinOSU', style: 'tôi cằm nhọn 1 mình', skill: 'fog' },
   { who: 'dungGay', short: 'dungGay', style: 'chủ nhân Trò chơi ngàn năm', skill: 'puzzle' },
+  { who: 'Trùm blame', short: 'Blame', style: 'hay chửi nhau khi cay vì thua game', skill: 'blame' },
+  { who: 'Tee', short: 'Tee', style: 'đại gia vung tiền như rác', skill: 'cash' },
+  { who: 'Lí Thông', short: 'Lí Thông', style: 'mưu hèn kế bẩn', skill: 'cave' },
+  { who: 'Chủ group Discord', short: 'Chủ group', style: 'hay ăn hôi', skill: 'loot' },
 ];
-export const ME = CAST.length - 1; // nhân vật mặc định của người chơi
+export const ME = 4; // nhân vật mặc định của người chơi

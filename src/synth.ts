@@ -198,48 +198,121 @@ function throat(out: Float32Array, notes: [number, number][], formants: number[]
   }
 }
 
-/** Lãnh địa mở ra: gà trống gáy "ò ó o o", rồi một tiếng nổ trầm. */
+/** Đặt một mẫu tiếng vào giây at của mẫu lớn. */
+function lay(out: Float32Array, part: Float32Array, at: number, gain = 1) {
+  const from = Math.floor(at * RATE);
+  for (let i = 0; i < part.length && from + i < out.length; i++) out[from + i] += part[i] * gain;
+}
+
+/** Hùng kê quyền: gà chọi gáy "ò ó o o", rồi trống trận dồn. */
 export function crow(r: Random) {
   const out = buffer(2.6);
   const voice = [1100, 1900, 3100];
   throat(out, [[0, 520], [0.05, 700], [0.17, 690]], voice, 0.05, 0.7, r);
   throat(out, [[0.21, 720], [0.27, 900], [0.38, 880]], voice, 0.05, 0.9, r);
   throat(out, [[0.42, 780], [0.52, 1080], [0.75, 1060], [0.95, 860], [1.15, 640]], voice, 0.07, 1, r);
-  const boom = buffer(1.4);
-  thump(boom, 150, 34, 2.2, 0.5);
-  grit(boom, 180, 0.7, 1.2, 0.01, 0.35, r);
-  const at = Math.floor(1.15 * RATE);
-  for (let i = 0; i < boom.length && at + i < out.length; i++) out[at + i] += boom[i];
+  for (const [at, gain] of [[0.02, 0.8], [0.4, 0.8], [0.78, 0.9], [1.16, 1.3], [1.3, 0.9], [1.44, 1.3], [1.58, 0.9], [1.72, 1.8]]) lay(out, drum(r), at, gain);
   return finish(out, 0.7, 1.3);
 }
 
-/** Sủa ba tiếng, tiếng sau to hơn. */
-export function bark(r: Random) {
-  const out = buffer(0.95);
-  [0.02, 0.24, 0.46].forEach((at, i) => {
-    throat(out, [[at, 300], [at + 0.03, 560], [at + 0.08, 430], [at + 0.17, 210]], [620, 1150, 2500], 0.35, 1 + i * 0.25, r);
-    grit(out, 900, 0.8, 1.4 + i * 0.3, 0.008, 0.05, r, at);
+/** Một tiếng trống da lớn. */
+function drum(r: Random) {
+  const out = buffer(0.8);
+  thump(out, 190, 72, 1.3, 0.16);
+  ring(out, [[118, 0.6, 0.2], [187, 0.3, 0.12]], 0.002, r);
+  grit(out, 700, 0.7, 0.5, 0.001, 0.02, r);
+  return out;
+}
+
+/** Hang mở ra: tảng đá lăn ầm ầm, đại bàng rít một tiếng vọng lại. */
+export function cavern(r: Random) {
+  const out = buffer(2.6);
+  grit(out, 90, 0.9, 1.6, 0.8, 0.6, r);
+  for (let i = 0; i < 9; i++) grit(out, between(r, 160, 420), 1, 0.9, 0.004, 0.05, r, 0.15 + i * 0.11);
+  const boom = buffer(1.4);
+  thump(boom, 150, 34, 2.2, 0.5);
+  lay(out, boom, 1.15);
+  const cry = buffer(0.8);
+  throat(cry, [[0, 1500], [0.08, 2300], [0.35, 2050], [0.7, 1300]], [2300, 3600, 5000], 0.12, 1, r);
+  for (const [at, gain] of [[1.3, 0.55], [1.58, 0.25], [1.86, 0.12]]) lay(out, cry, at, gain);
+  return finish(out, 0.7, 1.3);
+}
+
+/** Chửi một tràng: giọng gắt nói nhanh không rõ lời, tiếng cuối quát to. */
+export function rant(r: Random) {
+  const out = buffer(1.4);
+  let at = 0.02;
+  for (let i = 0; i < 8; i++) {
+    const last = i === 7;
+    const long = last ? 0.34 : between(r, 0.08, 0.14);
+    const high = between(r, 230, 330) * (last ? 1.35 : 1);
+    const mouth = [between(r, 420, 820), between(r, 1000, 1900), 2600];
+    throat(out, [[at, high * 0.8], [at + long * 0.3, high], [at + long, high * (last ? 0.62 : 0.78)]], mouth, 0.2, last ? 1.5 : 1, r);
+    grit(out, between(r, 1800, 3600), 0.8, 0.8, 0.004, 0.018, r, at);
+    at += long + between(r, 0.015, 0.04);
+  }
+  return finish(out, 0.75, 2);
+}
+
+/** Vung tiền: máy tính tiền "keng", rồi giấy bay xào xạc. */
+export function payout(r: Random) {
+  const out = buffer(2);
+  grit(out, 2400, 0.8, 0.8, 0.001, 0.02, r, 0.02);
+  for (const at of [0.1, 0.24]) {
+    const bell = buffer(0.9);
+    ring(bell, [[2093, 1, 0.22], [3136, 0.7, 0.2], [4186, 0.4, 0.12]], 0.001, r);
+    lay(out, bell, at, 0.8);
+  }
+  for (let i = 0; i < 46; i++) grit(out, between(r, 2200, 5200), 1, between(r, 0.1, 0.35), 0.004, 0.02, r, 0.45 + r() * 1.3);
+  return finish(out, 0.45, 1.2);
+}
+
+/** Nước thánh và thịt chó: dàn đồng ca "a", tiếng nước té, rồi đĩa sứ lách cách. */
+export function blessing(r: Random) {
+  const out = buffer(2.2);
+  for (const f of [262, 330, 392, 523]) throat(out, [[0.02, f], [0.5, f], [1.3, f]], [750, 1200, 2700], 0.01, 0.4, r);
+  for (let i = 0; i < 14; i++) {
+    const drop = buffer(0.12);
+    const f = between(r, 700, 1900);
+    ring(drop, [[f, 1, 0.02], [f * 1.5, 0.4, 0.012]], 0.001, r);
+    lay(out, drop, 0.95 + i * 0.045, between(r, 0.3, 0.8));
+  }
+  for (const at of [1.5, 1.6, 1.67]) {
+    const dish = buffer(0.4);
+    ring(dish, [[1730, 1, 0.05], [2890, 0.8, 0.06], [4410, 0.5, 0.03]], 0.0008, r);
+    lay(out, dish, at, 0.8);
+  }
+  return finish(out, 0.5, 1.2);
+}
+
+/** Ăn hôi: tin nhắn nhóm nhảy "tinh tinh" càng lúc càng dồn. */
+export function pings(r: Random) {
+  const out = buffer(1.9);
+  [0.1, 0.45, 0.72, 0.92, 1.06, 1.17, 1.27].forEach((at, i) => {
+    const f = [880, 988, 880, 1109, 988, 1175, 1319][i];
+    const ping = buffer(0.5);
+    ring(ping, [[f, 1, 0.07], [f * 2, 0.35, 0.05]], 0.003, r);
+    const answer = buffer(0.5);
+    ring(answer, [[f * 1.335, 1, 0.11], [f * 2.67, 0.3, 0.06]], 0.003, r);
+    lay(out, ping, at, 0.7);
+    lay(out, answer, at + 0.07, 0.8);
   });
-  return finish(out, 0.8, 2);
+  return finish(out, 0.42, 1.1);
 }
 
 /** Quay gacha: lách cách lên dần, nổ sáng ở giây 0,95. Sao càng cao chuông càng dài; 5 sao thì tua ngược vù vù từ giây 1,95. */
 export function gacha(r: Random, star: number) {
   const out = buffer(star === 5 ? 3.5 : 2.4);
-  const add = (part: Float32Array, at: number, gain: number) => {
-    const from = Math.floor(at * RATE);
-    for (let i = 0; i < part.length && from + i < out.length; i++) out[from + i] += part[i] * gain;
-  };
   for (let i = 0; i < 9; i++) {
     const tick = buffer(0.12);
     const f = 520 * 2 ** (i / 9);
     ring(tick, [[f, 1, 0.03], [f * 2.7, 0.5, 0.015]], 0.001, r);
-    add(tick, 0.04 + i * 0.095, 0.4 + i * 0.05);
+    lay(out, tick, 0.04 + i * 0.095, 0.4 + i * 0.05);
   }
   [784, 988, 1175, 1568, 1976].slice(0, [2, 4, 5][star - 3]).forEach((f, i) => {
     const bell = buffer(0.9);
     ring(bell, [[f, 1, 0.3], [f * 2, 0.5, 0.2], [f * 3.01, 0.2, 0.1]], 0.002, r);
-    add(bell, 0.95 + i * 0.065, 0.8);
+    lay(out, bell, 0.95 + i * 0.065, 0.8);
   });
   if (star < 5) return finish(out, 0.3, 0.7 + star * 0.06);
   // Cuốn băng tua ngược: tiếng rít trượt xuống, phập phồng nhanh.

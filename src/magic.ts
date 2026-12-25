@@ -1,145 +1,174 @@
 import * as THREE from 'three';
 import { canvasTexture } from './arena.ts';
-import { COURT, FOG, PULLS, SKILLS } from './constants.ts';
-import { PET_ART } from './pets.ts';
-import { clamp, lerp, teamOf, type Point } from './physics.ts';
-import { petOf } from './player.ts';
+import { COURT, EFFECTS, FOG, SKILLS, type Mark } from './constants.ts';
+import { MARKS } from './marks.ts';
+import { clamp, lerp, sign, teamOf, type Point, type Side } from './physics.ts';
 import type { Game } from './rules.ts';
 import { skillOf } from './skills.ts';
 
 const LAYERS = 5; // lớp sương
-const RADIUS = 70; // mét, vòm trời của lãnh địa khi đã mở hết
-const FLOOR = 26; // mét, ảnh mặt sân của lãnh địa rộng chừng này
-const WAVES = 4; // vòng sóng của tiếng sủa
-export const OPEN_AT = 1.15; // giây trong cảnh ra chiêu, lúc lãnh địa bắt đầu nở ra
+const RADIUS = 70; // mét, vòm hang khi đã mở hết
+const FLOOR = 26; // mét, ảnh nền hang rộng chừng này
+const WAVES = 4; // vòng sóng của tiếng chửi
+const NOTES = 90; // tờ tiền rải trên mỗi nửa sân
+const SLOTS = 3; // hình bay quanh mỗi người
+export const OPEN_AT = 1.15; // giây trong cảnh ra chiêu, lúc hang bắt đầu nở ra
 const NIGHT_MIST = new THREE.Color(0.42, 0.36, 0.6);
-const GOLD = new THREE.Color(1.5, 0.95, 0.22);
-const VIOLET = new THREE.Color(0.42, 0.08, 0.68);
+const NAMES = Object.keys(MARKS) as Mark[];
+const at01 = (i: number, k: number) => (i * k) % 1; // rải đều mà không lặp
 const ease = (t: number) => t * t * (3 - 2 * t);
 
-/** Cảnh nền của lãnh địa: trăng khổng lồ, con gà trống gáy trên nóc nhà tranh, lũy tre. Vẽ rộng 120 độ, chân trời ở 91% chiều cao. */
-function nightView(c: CanvasRenderingContext2D) {
+/** Cảnh nền trong hang: vách đá tối, cửa hang đầy trăng có con đại bàng đang dang cánh, nhũ đá, đuốc và những cặp mắt rình trong bóng tối. Vẽ rộng 120 độ, chân trời ở 91% chiều cao. */
+function caveView(c: CanvasRenderingContext2D) {
   const [w, h] = [c.canvas.width, c.canvas.height];
   const ground = h * 0.91;
-  const [mx, my, mr] = [w * 0.5, h * 0.7, h * 0.25];
-  const glow = c.createRadialGradient(mx, my, mr * 0.9, mx, my, mr * 3.4);
-  glow.addColorStop(0, 'rgba(255,196,110,.55)');
-  glow.addColorStop(0.35, 'rgba(236,92,70,.22)');
-  glow.addColorStop(1, 'rgba(120,40,140,0)');
-  c.fillStyle = glow;
+  const [mx, my] = [w * 0.5, h * 0.62];
+  const rock = c.createLinearGradient(0, 0, 0, h);
+  for (const [at, color] of [[0, '#0b0a10'], [0.55, '#231a22'], [0.9, '#2f2226'], [1, '#120d12']] as const) rock.addColorStop(at, color);
+  c.fillStyle = rock;
   c.fillRect(0, 0, w, h);
-  c.fillStyle = '#fff';
-  for (let i = 0; i < 420; i++) {
-    c.globalAlpha = 0.2 + ((i * 0.618) % 1) * 0.8;
+  // Mặt đá gồ ghề: nhiều mảng đa giác sáng tối.
+  for (let i = 0; i < 520; i++) {
+    const [x, y, r] = [at01(i, 0.7548) * w, at01(i, 0.5698) * h, 14 + at01(i, 0.377) * 52];
+    c.fillStyle = i % 3 ? `rgba(8,6,10,${0.12 + at01(i, 0.13) * 0.2})` : `rgba(150,110,96,${0.05 + at01(i, 0.29) * 0.08})`;
     c.beginPath();
-    c.arc(((i * 0.7548) % 1) * w, ((i * 0.5698) % 1) * ground, 0.6 + ((i * 0.317) % 1) * 1.5, 0, 7);
+    for (let k = 0; k < 6; k++) c.lineTo(x + Math.cos(k * 1.05 + i) * r * (0.6 + at01(i + k, 0.618) * 0.7), y + Math.sin(k * 1.05 + i) * r * (0.4 + at01(i * 3 + k, 0.618) * 0.6));
     c.fill();
   }
-  c.globalAlpha = 1;
-  const disc = c.createRadialGradient(mx - mr * 0.3, my - mr * 0.35, mr * 0.1, mx, my, mr);
-  disc.addColorStop(0, '#fff6d8');
-  disc.addColorStop(0.7, '#ffd487');
-  disc.addColorStop(1, '#ee8a4c');
-  c.fillStyle = disc;
-  c.beginPath();
-  c.arc(mx, my, mr, 0, 7);
-  c.fill();
-  c.fillStyle = 'rgba(190,96,54,.22)';
-  for (const [x, y, r] of [[-0.5, -0.1, 0.2], [0.42, -0.42, 0.14], [0.55, 0.2, 0.24], [-0.15, -0.6, 0.1], [-0.62, 0.36, 0.12]]) {
-    c.beginPath();
-    c.arc(mx + x * mr, my + y * mr, r * mr, 0, 7);
-    c.fill();
+  // Cửa hang: khoảng trời đêm có trăng.
+  const mouth = new Path2D();
+  for (let k = 0; k <= 40; k++) {
+    const a = Math.PI + (k / 40) * Math.PI;
+    const r = 1 + 0.07 * Math.sin(k * 2.3) + 0.05 * Math.sin(k * 5.1);
+    mouth.lineTo(mx + Math.cos(a) * h * 0.52 * r, ground + Math.sin(a) * h * 0.66 * r);
   }
-  // Dãy đồi xa, rồi mái nhà tranh và lũy tre đen ở gần.
-  const hills = (color: string, base: number, tall: number, step: number, shift: number) => {
-    c.fillStyle = color;
-    c.beginPath();
-    c.moveTo(0, h);
-    for (let x = 0; x <= w; x += 8) c.lineTo(x, base - tall * (0.5 + 0.5 * Math.sin(x / step + shift)) - tall * 0.4 * Math.sin(x / (step * 0.37) + shift * 2));
-    c.lineTo(w, h);
-    c.fill();
-  };
-  hills('#3a1846', ground - h * 0.02, h * 0.07, 130, 1);
-  hills('#1d0c2b', ground, h * 0.045, 80, 4);
-  c.fillStyle = c.strokeStyle = '#0c0614';
-  const roof = new Path2D(`M${mx - h * 0.62} ${h}L${mx - h * 0.62} ${ground - h * 0.005}Q${mx - h * 0.4} ${ground - h * 0.02} ${mx - h * 0.24} ${ground - h * 0.068}L${mx + h * 0.24} ${ground - h * 0.068}Q${mx + h * 0.4} ${ground - h * 0.02} ${mx + h * 0.62} ${ground - h * 0.005}L${mx + h * 0.62} ${h}Z`);
-  c.fill(roof);
+  mouth.closePath();
   c.save();
-  c.translate(mx + h * 0.02, ground - h * 0.066);
-  c.scale(h * 0.00072, h * 0.00072);
-  // Gà trống đang ngửa cổ gáy, nhìn ngang, hai chân ở gốc tọa độ.
-  c.fill(new Path2D('M-34 -52C-70 -58 -92 -84 -98 -118C-120 -136 -148 -120 -150 -82C-172 -108 -166 -156 -128 -168C-164 -176 -178 -146 -182 -128C-184 -176 -140 -204 -98 -190C-76 -182 -62 -160 -44 -148C-14 -140 8 -150 22 -178C32 -198 34 -218 42 -234C46 -246 56 -254 68 -254L98 -268L82 -246C86 -240 86 -232 80 -226C84 -214 78 -206 70 -210C72 -178 70 -132 46 -96C34 -76 16 -58 -4 -52L0 -24L16 -4L-2 -8L-10 -2L-10 -26L-16 -50L-24 -24L-10 -2L-28 -8L-40 -2L-34 -26Z'));
-  c.fill(new Path2D('M46 -246C36 -258 40 -274 48 -270C48 -286 60 -286 62 -272C70 -284 80 -276 76 -262C70 -254 58 -250 46 -246Z'));
+  c.shadowColor = '#7fb2ff';
+  c.shadowBlur = 60;
+  c.fillStyle = '#0d1f4a';
+  c.fill(mouth);
   c.restore();
-  c.lineCap = 'round';
-  for (let i = 0; i < 46; i++) {
-    const side = i % 2 ? 1 : -1;
-    const x = mx + side * (h * 0.78 + (((i * 0.618) % 1) ** 1.3) * (w * 0.5 - h * 0.78));
-    const tall = h * (0.3 + ((i * 0.377) % 1) * 0.42);
-    const bend = side * -h * (0.03 + ((i * 0.23) % 1) * 0.09);
-    c.lineWidth = 3 + ((i * 0.51) % 1) * 5;
-    c.stroke(new Path2D(`M${x} ${h}Q${x} ${ground - tall * 0.6} ${x + bend} ${ground - tall}`));
-    for (let k = 0; k < 9; k++) {
-      const u = 0.45 + k * 0.06;
-      const [lx, ly] = [x + bend * u * u, ground - tall * u];
-      const way = k % 2 ? 1 : -1;
-      c.fill(new Path2D(`M${lx} ${ly}Q${lx + way * h * 0.03} ${ly - h * 0.012} ${lx + way * h * 0.06} ${ly + h * 0.022}Q${lx + way * h * 0.025} ${ly + h * 0.012} ${lx} ${ly}`));
+  c.save();
+  c.clip(mouth);
+  const sky = c.createRadialGradient(mx, my, h * 0.1, mx, my, h * 0.62);
+  sky.addColorStop(0, '#a9ccff');
+  sky.addColorStop(0.4, '#3a62b4');
+  sky.addColorStop(1, '#0d1c46');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = '#fdf6d8';
+  c.beginPath();
+  c.arc(mx, my, h * 0.2, 0, 7);
+  c.fill();
+  c.fillStyle = '#0b1230';
+  c.beginPath();
+  c.moveTo(mx - h, h);
+  for (let x = -h; x <= h; x += 10) c.lineTo(mx + x, ground - h * (0.05 + 0.035 * Math.sin(x / 70) + 0.02 * Math.sin(x / 23)));
+  c.lineTo(mx + h, h);
+  c.fill();
+  c.restore();
+  // Đại bàng đậu trên mỏm đá giữa cửa hang, dang cánh trước mặt trăng.
+  c.fillStyle = '#07060c';
+  c.save();
+  c.translate(mx, ground - h * 0.1);
+  c.scale(h * 0.0016, h * 0.0016);
+  const wing = 'C-30 -104 -70 -150 -124 -164C-176 -178 -220 -160 -262 -128C-238 -132 -226 -128 -216 -116C-232 -108 -240 -96 -246 -80C-226 -90 -208 -90 -196 -80C-206 -70 -210 -58 -210 -44C-192 -58 -174 -62 -160 -54C-166 -44 -166 -32 -162 -20C-146 -40 -126 -46 -110 -42C-112 -32 -108 -22 -100 -14C-88 -34 -60 -44 -28 -40Z';
+  c.fill(new Path2D(`M0 -92${wing}`));
+  c.scale(-1, 1);
+  c.fill(new Path2D(`M0 -92${wing}`));
+  c.scale(-1, 1);
+  c.fill(new Path2D('M-34 -84C-34 -118 -22 -136 -14 -146C-12 -164 6 -172 20 -164C32 -162 42 -152 44 -138C36 -142 30 -142 24 -138C32 -120 36 -104 34 -84C34 -50 22 -26 14 -14L30 26L10 18L0 34L-10 18L-30 26L-14 -14C-24 -28 -34 -52 -34 -84Z'));
+  c.fillStyle = '#ffcf4a';
+  c.beginPath();
+  c.arc(20, -150, 4.5, 0, 7);
+  c.fill();
+  c.restore();
+  c.fillStyle = '#07060c';
+  c.fill(new Path2D(`M${mx - h * 0.3} ${h}L${mx - h * 0.2} ${ground - h * 0.03}L${mx - h * 0.09} ${ground - h * 0.085}L${mx + h * 0.08} ${ground - h * 0.09}L${mx + h * 0.19} ${ground - h * 0.025}L${mx + h * 0.32} ${h}Z`));
+  // Nhũ đá buông xuống từ trần, măng đá mọc lên hai bên.
+  for (let i = 0; i < 90; i++) {
+    const x = at01(i, 0.618) * w;
+    const near = i > 45;
+    const long = h * (near ? 0.12 + at01(i, 0.377) ** 2 * 0.42 : 0.1 + at01(i, 0.377) * 0.2);
+    const wide = long * (0.1 + at01(i, 0.23) * 0.09);
+    c.fillStyle = near ? '#08070c' : '#1b141c';
+    c.fill(new Path2D(`M${x - wide} -4Q${x - wide * 0.3} ${long * 0.5} ${x} ${long}Q${x + wide * 0.3} ${long * 0.5} ${x + wide} -4Z`));
+    if (Math.abs(x - mx) < h * 0.62) continue;
+    const tall = long * 0.55;
+    c.fill(new Path2D(`M${x - wide} ${h}Q${x - wide * 0.3} ${ground - tall * 0.4} ${x} ${ground - tall}Q${x + wide * 0.3} ${ground - tall * 0.4} ${x + wide} ${h}Z`));
+  }
+  // Đuốc cắm trên vách.
+  for (const [k, y] of [[-1.5, 0.58], [-0.86, 0.66], [0.86, 0.66], [1.5, 0.58]]) {
+    const [x, top] = [mx + k * h * 0.86, h * y];
+    const light = c.createRadialGradient(x, top, 0, x, top, h * 0.3);
+    light.addColorStop(0, 'rgba(255,190,90,.75)');
+    light.addColorStop(0.25, 'rgba(255,120,40,.28)');
+    light.addColorStop(1, 'rgba(255,90,20,0)');
+    c.fillStyle = light;
+    c.fillRect(x - h * 0.3, top - h * 0.3, h * 0.6, h * 0.6);
+    c.fillStyle = '#2a160a';
+    c.fillRect(x - h * 0.007, top, h * 0.014, h * 0.14);
+    c.fillStyle = '#ff8a2a';
+    c.fill(new Path2D(`M${x - h * 0.02} ${top}Q${x - h * 0.026} ${top - h * 0.03} ${x} ${top - h * 0.075}Q${x + h * 0.026} ${top - h * 0.03} ${x + h * 0.02} ${top}Z`));
+    c.fillStyle = '#fff0a8';
+    c.fill(new Path2D(`M${x - h * 0.01} ${top}Q${x - h * 0.012} ${top - h * 0.016} ${x} ${top - h * 0.04}Q${x + h * 0.012} ${top - h * 0.016} ${x + h * 0.01} ${top}Z`));
+  }
+  // Mắt rình trong bóng tối.
+  c.fillStyle = '#ffd23f';
+  for (const [k, y] of [[-1.22, 0.78], [-0.72, 0.42], [0.7, 0.36], [1.2, 0.74], [1.66, 0.8], [-1.72, 0.44]]) {
+    for (const d of [-1, 1]) {
+      c.beginPath();
+      c.ellipse(mx + k * h * 0.86 + d * h * 0.017, h * y, h * 0.009, h * 0.0055, d * 0.5, 0, 7);
+      c.fill();
     }
   }
-  // Đèn lồng treo thành dây hai bên nhà.
-  for (let i = 0; i < 14; i++) {
-    const side = i % 2 ? 1 : -1;
-    const u = Math.floor(i / 2) / 6;
-    const [x, y] = [mx + side * h * (0.3 + u * 0.95), ground - h * (0.085 + 0.16 * (u - 0.42) ** 2 * 4)];
-    const light = c.createRadialGradient(x, y, 0, x, y, h * 0.045);
-    light.addColorStop(0, '#fff3c4');
-    light.addColorStop(0.2, '#ff9a3c');
-    light.addColorStop(1, 'rgba(255,90,30,0)');
-    c.fillStyle = light;
-    c.fillRect(x - h * 0.05, y - h * 0.05, h * 0.1, h * 0.1);
-  }
-  // Mép ảnh mờ dần vào vòm trời.
+  // Hai mép bên mờ dần vào vòm tối.
   c.globalCompositeOperation = 'destination-in';
   const side = c.createLinearGradient(0, 0, w, 0);
   for (const [at, a] of [[0, 0], [0.12, 1], [0.88, 1], [1, 0]]) side.addColorStop(at, `rgba(0,0,0,${a})`);
   c.fillStyle = side;
   c.fillRect(0, 0, w, h);
-  const top = c.createLinearGradient(0, 0, 0, h * 0.4);
-  top.addColorStop(0, 'rgba(0,0,0,0)');
-  top.addColorStop(1, 'rgba(0,0,0,1)');
-  c.fillStyle = top;
-  c.fillRect(0, 0, w, h);
 }
 
-/** Mặt sân của lãnh địa: đất tối, vạch sân phát sáng, vòng ấn lông gà ở giữa. */
-function nightFloor(c: CanvasRenderingContext2D) {
+/** Nền hang: đá tối nứt nẻ, vạch sân phát sáng. */
+function caveFloor(c: CanvasRenderingContext2D) {
   const size = c.canvas.width;
   const m = size / FLOOR;
   const base = c.createRadialGradient(size / 2, size * 0.42, 0, size / 2, size / 2, size / 2);
-  base.addColorStop(0, '#2b1436');
-  base.addColorStop(0.55, '#180b24');
-  base.addColorStop(1, '#0c0614');
+  base.addColorStop(0, '#332a2e');
+  base.addColorStop(0.55, '#1d161b');
+  base.addColorStop(1, '#0c090d');
   c.fillStyle = base;
   c.fillRect(0, 0, size, size);
+  for (let i = 0; i < 420; i++) {
+    const [x, y, r] = [((i * 0.7548) % 1) * size, ((i * 0.5698) % 1) * size, 10 + ((i * 0.377) % 1) * 46];
+    c.fillStyle = i % 2 ? 'rgba(0,0,0,.16)' : 'rgba(190,150,130,.045)';
+    c.beginPath();
+    for (let k = 0; k < 6; k++) c.lineTo(x + Math.cos(k * 1.05 + i) * r * (0.6 + (((i + k) * 0.618) % 1) * 0.7), y + Math.sin(k * 1.05 + i) * r * (0.6 + (((i * 3 + k) * 0.618) % 1) * 0.7));
+    c.fill();
+  }
   c.translate(size / 2, size / 2);
   c.scale(m, m);
   const { halfW, halfL, kitchen } = COURT;
-  c.fillStyle = 'rgba(47,191,113,.13)';
+  c.fillStyle = 'rgba(70,150,210,.13)';
   c.fillRect(-halfW, -halfL, halfW * 2, halfL * 2);
   c.fillStyle = 'rgba(255,150,60,.13)';
   c.fillRect(-halfW, -kitchen, halfW * 2, kitchen * 2);
   const lines = new Path2D(`M${-halfW} ${-halfL}H${halfW}V${halfL}H${-halfW}ZM${-halfW} ${-kitchen}H${halfW}M${-halfW} ${kitchen}H${halfW}M0 ${-halfL}V${-kitchen}M0 ${halfL}V${kitchen}`);
-  const seal = new Path2D();
-  for (const r of [8.2, 8.55, 11.4]) {
-    seal.moveTo(r, 0);
-    seal.arc(0, 0, r, 0, 7);
+  // Vết nứt rực lửa chạy ra ngoài sân.
+  const cracks = new Path2D();
+  for (let i = 0; i < 26; i++) {
+    let a = (i / 26) * Math.PI * 2;
+    let r = 7.8 + ((i * 0.618) % 1);
+    cracks.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    for (let k = 0; k < 5; k++) {
+      a += (((i * 7 + k) * 0.618) % 1) * 0.16 - 0.08;
+      r += 0.35 + (((i + k * 3) * 0.377) % 1) * 0.6;
+      cracks.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
   }
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const p = (r: number, turn: number) => `${Math.cos(a + turn) * r} ${Math.sin(a + turn) * r}`;
-    seal.addPath(new Path2D(`M${p(8.8, 0)}Q${p(10, 0.09)} ${p(11.1, 0)}Q${p(10, -0.09)} ${p(8.8, 0)}M${p(8.8, 0)}L${p(11.1, 0)}`));
-  }
-  for (const [path, color, wide] of [[seal, '#a8392f', 0.05], [lines, '#48ffa0', 0.06]] as const) {
+  for (const [path, color, wide] of [[cracks, '#ff7a2a', 0.045], [lines, '#7fd0ff', 0.06]] as const) {
     c.strokeStyle = color;
     for (const [k, a] of [[7, 0.1], [3.5, 0.2], [1, 1]]) {
       c.globalAlpha = a;
@@ -158,10 +187,10 @@ export function createMagic(scene: THREE.Scene) {
     return o;
   };
 
-  // --- Lãnh địa: một vòm trời đêm nở ra từ chân người ra chiêu, nuốt cả sân trường ---
+  // --- Hang: một vòm đá tối nở ra từ chân người ra chiêu, nuốt cả sân trường ---
   const dusk = canvasTexture(4, 256, (c) => {
     const sky = c.createLinearGradient(0, 0, 0, 256);
-    for (const [at, color] of [[0, '#07030f'], [0.36, '#1a0a33'], [0.47, '#4b1b52'], [0.5, '#7a2c4c'], [0.51, '#0c0614'], [1, '#0c0614']] as const) sky.addColorStop(at, color);
+    for (const [at, color] of [[0, '#060508'], [0.36, '#0e0b11'], [0.5, '#2a1f24'], [0.51, '#0c090d'], [1, '#0c090d']] as const) sky.addColorStop(at, color);
     c.fillStyle = sky;
     c.fillRect(0, 0, 4, 256);
   });
@@ -169,19 +198,18 @@ export function createMagic(scene: THREE.Scene) {
   dome.add(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshBasicMaterial({ map: dusk, side: THREE.BackSide })));
   const view = new THREE.Mesh(
     new THREE.CylinderGeometry(0.93, 0.93, 0.55, 48, 1, true, (Math.PI * 2) / 3, (Math.PI * 2) / 3).translate(0, 0.225, 0),
-    new THREE.MeshBasicMaterial({ map: canvasTexture(2560, 720, nightView), side: THREE.BackSide, transparent: true, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ map: canvasTexture(2560, 720, caveView), side: THREE.BackSide, transparent: true, depthWrite: false }),
   );
   view.renderOrder = -30;
   dome.add(view);
   put(dome);
-  const ground = canvasTexture(2048, 2048, nightFloor);
+  const ground = canvasTexture(2048, 2048, caveFloor);
   const plate = put(new THREE.Mesh(new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ground, color: new THREE.Color().setScalar(1.5) })), 1);
   plate.position.y = 0.003;
   const centre = { x: 0, z: 0 };
-  let opened = 0; // 0-1, lãnh địa đã nở tới đâu
+  let opened = 0; // 0-1, hang đã nở tới đâu
 
   // --- Sương mù: vài lớp mây trôi ngược nhau dọc theo lưới ---
-  const at01 = (i: number, k: number) => (i * k) % 1; // rải đều mà không lặp
   const puffs = canvasTexture(512, 256, (c) => {
     c.fillStyle = 'rgba(214,224,234,.84)';
     c.fillRect(0, 0, 512, 256);
@@ -250,7 +278,7 @@ export function createMagic(scene: THREE.Scene) {
   let cover = 0; // 0-1, sương đã phủ tới đâu
   let thick = 0; // 0: đội mình thả nên nhìn xuyên được, 1: che kín mắt mình
 
-  // --- Hào quang: vàng khi được buff, tím khi bị lãnh địa làm yếu đi ---
+  // --- Hào quang: màu theo tác dụng đang có, xem marks.ts ---
   const streaks = canvasTexture(256, 128, (c) => {
     for (let i = 0; i < 40; i++) {
       const x = ((i * 0.618) % 1) * 256;
@@ -269,41 +297,53 @@ export function createMagic(scene: THREE.Scene) {
     return put(new THREE.Mesh(sleeve, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })), 4);
   });
 
-  // --- Tiếng sủa: vòng sóng, và dấu chấm than trên đầu người giật mình ---
-  const waves = Array.from({ length: WAVES }, () => put(new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.45, 0.3), transparent: true, depthWrite: false })), 6));
-  const alarm = canvasTexture(64, 128, (c) => {
-    c.fillStyle = '#ffd23f';
-    c.strokeStyle = '#0e1c2c';
-    c.lineWidth = 12;
-    c.lineJoin = 'round';
-    for (const p of [new Path2D('M20 12H46L40 78H26Z'), new Path2D('M24 92H42V112H24Z')]) {
-      c.stroke(p);
-      c.fill(p);
-    }
-  });
-  const alarms = Array.from({ length: 4 }, () => {
-    const s = put(new THREE.Sprite(new THREE.SpriteMaterial({ map: alarm, depthTest: false, transparent: true })), 6);
-    s.scale.set(0.34, 0.68, 1);
-    return s;
-  });
+  // --- Tiếng chửi: vòng sóng phóng ra từ miệng ---
+  const waves = Array.from({ length: WAVES }, () => put(new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.4, 0.25), transparent: true, depthWrite: false })), 6));
 
-  // --- Con gacha đang có tác dụng thì bay theo người đó ---
-  const looks = PET_ART.map((uri) => {
-    const map = new THREE.TextureLoader().load(uri);
-    map.colorSpace = THREE.SRGBColorSpace;
-    return map;
+  // --- Hình của từng tác dụng bay theo người đang chịu nó; vài hình cũng dùng trong cảnh ra chiêu ---
+  const looks = Object.fromEntries(NAMES.map((name) => {
+    const { art } = MARKS[name];
+    const map = art ? new THREE.TextureLoader().load(art) : null;
+    if (map) map.colorSpace = THREE.SRGBColorSpace;
+    return [name, map];
+  })) as Record<Mark, THREE.Texture | null>;
+  const icon = (name: Mark, order = 5) => put(new THREE.Sprite(new THREE.SpriteMaterial({ map: looks[name], transparent: true, depthWrite: false })), order);
+  const icons = Array.from({ length: 4 * SLOTS }, () => icon('loot'));
+  const thrown = [icon('holy', 6), icon('meat', 6)];
+  const spirit = icon('rooster', 3); // hồn gà chọi hiện sau lưng Phú
+
+  // --- Tiền: vung từ tay người ra chiêu, bay qua lưới rồi nằm rải trên sân bên kia ---
+  const bill = canvasTexture(128, 60, (c) => {
+    c.fillStyle = '#4fbf78';
+    c.fillRect(0, 0, 128, 60);
+    c.strokeStyle = '#d9ffe2';
+    c.lineWidth = 4;
+    c.strokeRect(6, 6, 116, 48);
+    c.fillStyle = '#e9ffe9';
+    c.beginPath();
+    c.arc(64, 30, 17, 0, 7);
+    c.fill();
+    c.fillStyle = '#1d6b3a';
+    c.font = 'bold 15px sans-serif';
+    c.textAlign = 'center';
+    c.fillText('500', 64, 35);
   });
-  const pets = Array.from({ length: 4 }, () => put(new THREE.Sprite(new THREE.SpriteMaterial({ map: looks[0], transparent: true, depthWrite: false })), 5));
+  const note = new THREE.PlaneGeometry(0.34, 0.16).rotateX(-Math.PI / 2);
+  const cash = ([0, 1] as Side[]).map((side) => {
+    const mesh = put(new THREE.InstancedMesh(note, new THREE.MeshLambertMaterial({ map: bill, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: bill, emissiveIntensity: 0.25 }), NOTES), 1);
+    return { side, mesh, age: 9, from: { x: 0, z: 0 } }; // age: giây từ lúc vung
+  });
+  const paper = new THREE.Object3D();
 
   let time = 0;
   const toward = (v: number, goal: number, step: number) => (v < goal ? Math.min(goal, v + step) : Math.max(goal, v - step));
 
   return {
-    /** 0-1, thế giới trường học đã bị lãnh địa thay tới đâu. */
+    /** 0-1, hang đã thay sân trường tới đâu. */
     get night() {
       return ease(clamp(opened * 1.6 - 0.6, 0, 1));
     },
-    /** Lãnh địa đã trùm kín, không còn thấy sân trường. */
+    /** Hang đã trùm kín, không còn thấy sân trường. */
     get sealed() {
       return opened === 1;
     },
@@ -315,8 +355,8 @@ export function createMagic(scene: THREE.Scene) {
       const playing = g.state !== 'menu';
 
       // Đang diễn thì nở ra từ người ra chiêu, hết pha thì co lại về giữa sân.
-      const opening = playing && (!!w.duel || (skill === 'domain' && g.timer > OPEN_AT));
-      if (skill === 'domain' && opened === 0) Object.assign(centre, at[act!.by]);
+      const opening = playing && (!!w.duel || (skill === 'cave' && g.timer > OPEN_AT));
+      if (skill === 'cave' && opened === 0) Object.assign(centre, at[act!.by]);
       opened = playing ? toward(opened, +opening, dt / (opening ? 1 : 0.5)) : 0;
       dome.visible = plate.visible = opened > 0;
       if (opened) {
@@ -347,44 +387,96 @@ export function createMagic(scene: THREE.Scene) {
       });
 
       auras.forEach((a, i) => {
-        const p = w.players[i];
-        const pet = p && petOf(p);
-        const gold = !!p && (p.buff > 0 || pet?.foes === false || (skill === 'puzzle' && act!.by === i && g.timer > 0.9));
-        a.visible = playing && !!p && (gold || p.nerf || !!pet);
-        if (!a.visible) return;
+        const fx = w.players[i]?.fx;
+        const worn = skill === 'puzzle' && act!.by === i && g.timer > 0.9 ? 'puzzle' : fx && NAMES.find((name) => fx[name] && MARKS[name].glow);
+        a.visible = playing && !!worn;
+        if (!worn || !a.visible) return;
+        const [red, green, blue] = MARKS[worn].glow!;
+        const good = EFFECTS[worn].to !== 'foes';
         a.position.set(at[i].x, 0, at[i].z);
         a.rotation.y = time * 1.7;
-        a.scale.set(1, gold ? 1 + Math.sin(time * 11) * 0.06 : 0.42, 1);
+        a.scale.set(1, good ? 1 + Math.sin(time * 11) * 0.06 : 0.42, 1);
         a.material.map!.offset.x = time * 0.12;
-        const left = Math.max(p.buff, p.petLeft);
-        const fade = left && !p.nerf ? clamp(left / 1.5, 0.15, 1) : 1; // sắp hết thì nhạt dần
-        a.material.color.copy(gold ? GOLD : VIOLET).multiplyScalar(fade * (0.75 + Math.sin(time * 17) * 0.12));
+        const fade = worn === 'cave' || act ? 1 : clamp(fx[worn]! / 1.5, 0.15, 1); // sắp hết thì nhạt dần
+        a.material.color.setRGB(red, green, blue).multiplyScalar(fade * (0.75 + Math.sin(time * 17) * 0.12));
       });
 
-      pets.forEach((s, i) => {
-        const p = w.players[i];
-        s.visible = playing && !!p && p.petLeft > 0;
-        if (!s.visible) return;
-        s.material.map = looks[p.pet];
-        s.material.opacity = clamp(p.petLeft, 0.5, 1);
-        // Bay cạnh người, bên gần thì thấp ngang hông để không che mắt người chơi.
+      icons.forEach((s, k) => {
+        const i = Math.floor(k / SLOTS);
+        const slot = k % SLOTS;
+        const fx = w.players[i]?.fx;
+        // Bỏ qua slot hình đầu, vì các ô trước đã lấy.
+        let skip = slot;
+        const name = playing && fx ? NAMES.find((n) => fx[n] && looks[n] && skip-- === 0) : undefined;
+        s.visible = !!name;
+        if (!name) return;
+        if (s.material.map !== looks[name]) s.material.map = looks[name];
         const near = teamOf(i) === 0;
-        s.position.set(at[i].x - 0.85, (near ? 0.95 : 1.6) + Math.sin(time * 4) * 0.07, at[i].z);
-        s.scale.setScalar((near ? 0.5 : 0.7) * (PULLS[p.pet].star === 4 ? 1.25 : 1));
+        const float = Math.sin(time * 4 + k) * 0.07;
+        // Mây suy sụp treo trên đầu. Hình khác bay cạnh người, bên gần thì thấp ngang hông để không che mắt người chơi.
+        if (name === 'blame') s.position.set(at[i].x, 2.3 + float * 0.5, at[i].z);
+        else s.position.set(at[i].x + (slot % 2 ? 0.85 : -0.85), (near ? 0.95 : 1.6) + (slot > 1 ? 0.6 : 0) + float, at[i].z);
+        s.material.opacity = name === 'loot' ? 1 : clamp(fx![name]! + 0.5, 0.5, 1);
+        s.scale.setScalar(name === 'blame' ? 0.85 : near ? 0.5 : 0.7);
       });
+
+      // Hồn gà chọi dâng lên sau lưng.
+      const star = act && at[act.by];
+      spirit.visible = skill === 'rooster' && g.timer > 0.25 && g.timer < SKILLS.rooster.close;
+      if (spirit.visible) {
+        const rise = ease(clamp((g.timer - 0.25) / 0.35, 0, 1));
+        spirit.position.set(star!.x - 0.15, 0.5 + rise * 1.05, star!.z - 1.1);
+        spirit.scale.setScalar(1.3 + rise * 0.95 + Math.sin(time * 9) * 0.05);
+        spirit.material.opacity = rise * 0.9;
+      }
+
+      // Nước thánh và đĩa thịt: nằm trên hai tay, rồi nước bay về sân mình, đĩa bay sang sân bên kia.
+      thrown.forEach((s, k) => {
+        s.visible = skill === 'holy' && g.timer > 0.15;
+        if (!s.visible) return;
+        const u = clamp((g.timer - 0.95) / 0.85, 0, 1);
+        const mine = sign(teamOf(act!.by));
+        const goal = (k ? -mine : mine) * 3.6;
+        const pop = ease(clamp((g.timer - 0.15 - k * 0.2) / 0.2, 0, 1));
+        s.position.set(lerp(star!.x + (k ? 0.62 : -0.62), 0, u), 1.45 + Math.sin(time * 5 + k * 2) * 0.03 + Math.sin(u * Math.PI) * 1.9 - u * 0.7, lerp(star!.z + 0.25, goal, u));
+        s.scale.setScalar(pop * lerp(0.55, 1.3, u));
+        s.material.opacity = clamp((1 - u) * 8, 0, 1);
+      });
+
+      for (const c of cash) {
+        const flying = skill === 'cash' && teamOf(act!.by) !== c.side && g.timer > 0.45;
+        const lying = w.players.some((p, i) => teamOf(i) === c.side && p.fx.cash);
+        c.mesh.visible = playing && (flying || lying);
+        if (!c.mesh.visible) {
+          c.age = -1;
+          continue;
+        }
+        if (c.age < 0) {
+          c.age = flying ? 0 : 9; // khách vào giữa chừng thì tiền đã nằm sẵn
+          if (star) Object.assign(c.from, star);
+        } else if (c.age > 3) continue; // đã nằm yên
+        c.age += dt;
+        for (let i = 0; i < NOTES; i++) {
+          const u = clamp((c.age - at01(i, 0.377) * 0.55) / 1.1, 0, 1);
+          const x = (at01(i, 0.618) * 2 - 1) * (COURT.halfW + 0.35);
+          const z = sign(c.side) * (0.35 + at01(i, 0.7548) * (COURT.halfL + 0.2));
+          const spin = (1 - u) * 9;
+          paper.position.set(lerp(c.from.x + (i % 2 ? 0.75 : -0.75), x, u), 0.03 + at01(i, 0.29) * 0.012 + (1 - u) * 1.9 + Math.sin(u * Math.PI) * 2.2, lerp(c.from.z, z, u));
+          paper.rotation.set(spin * at01(i, 0.13), at01(i, 0.91) * 6.28 + spin, spin * at01(i, 0.47));
+          paper.scale.setScalar(u > 0 ? 1 : 0);
+          paper.updateMatrix();
+          c.mesh.setMatrixAt(i, paper.matrix);
+        }
+        c.mesh.instanceMatrix.needsUpdate = true;
+      }
 
       waves.forEach((r, i) => {
-        const t = skill === 'bark' ? ((g.timer - 0.12 - i * 0.09) % 0.62) / 0.55 : 2;
-        r.visible = t > 0 && t < 1 && g.timer < SKILLS.bark.scene - 0.4;
+        const t = skill === 'blame' ? ((g.timer - 0.12 - i * 0.09) % 0.5) / 0.45 : 2;
+        r.visible = t > 0 && t < 1 && g.timer < SKILLS.blame.scene - 0.4;
         if (!r.visible) return;
-        r.position.set(at[act!.by].x, 1.5, at[act!.by].z + 0.35 + t * 0.7);
+        r.position.set(star!.x, 1.5, star!.z + 0.35 + t * 0.7);
         r.scale.setScalar(0.12 + t * 1.5);
         r.material.opacity = (1 - t) * 0.9;
-      });
-      alarms.forEach((s, i) => {
-        const p = w.players[i];
-        s.visible = playing && !!p && p.stun > 0;
-        if (s.visible) s.position.set(at[i].x + Math.sin(time * 60) * 0.02, 2.25, at[i].z);
       });
     },
   };
