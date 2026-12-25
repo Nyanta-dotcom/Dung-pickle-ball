@@ -9,7 +9,7 @@ import { loadTexture, parseGlb } from './load.ts';
 
 // Ảnh nướng sẵn lưu độ sáng đã chia cho các số này, trùng với cong-cu/dong-goi-canh.py.
 const PEAK = 2;
-const PEAK_ENV = 4;
+export const PEAK_ENV = 4;
 /** Nắng chiều, đúng hướng và độ sáng đã dùng để nướng cảnh trong cong-cu/dung-canh.py. */
 export const SUN = { dir: new THREE.Vector3(-10.5, 9.5, 5.5).normalize(), color: new THREE.Color(1, 0.76, 0.49), power: 5.6 };
 const LAYERS = ['nguoi-3', 'nguoi-1', 'nguoi-2', 'cay-3', 'cay-4', 'cay-1', 'cay-2', 'canh-1', 'canh-2']; // vẽ từ xa tới gần, người trước cây
@@ -50,7 +50,9 @@ export async function createArena(scene: THREE.Scene, renderer: THREE.WebGLRende
     return { mesh: file.scene.getObjectByName(name)!, at, rest: at.array.slice(), limp: { canh: 0.035, cay: 0.012 }[name.split('-')[0]] ?? 0, phase: i * 1.9 };
   });
   const sides = ['dat-trai', 'dat-phai'].map((name) => part(name, leafy, -20)); // mặt đất hai bên sát máy quay
-  scene.add(land, things, ...sides, ...swaying.map((t) => t.mesh));
+  const campus = new THREE.Group(); // mọi thứ trừ lưới: ẩn đi khi vào lãnh địa
+  campus.add(land, things, ...sides, ...swaying.map((t) => t.mesh));
+  scene.add(campus);
 
   // Ánh sáng môi trường lấy từ chính khung cảnh, nên da và vải ăn màu đúng cảnh.
   around.mapping = THREE.EquirectangularReflectionMapping;
@@ -103,17 +105,18 @@ export async function createArena(scene: THREE.Scene, renderer: THREE.WebGLRende
   const flag = new THREE.Mesh(cloth, new THREE.MeshBasicMaterial({ map: flagMap, vertexColors: true, side: THREE.DoubleSide }));
   flag.position.set(POLE.x, POLE.y, POLE.z);
   flag.frustumCulled = false;
-  scene.add(flag);
+  campus.add(flag);
 
   // Cánh phượng rơi quanh sân, tránh lòng sân để khỏi lẫn với bóng.
   const petals = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.07, 0.05), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 0.1, 0.03), side: THREE.DoubleSide }), PETALS);
   petals.frustumCulled = false;
-  scene.add(petals);
+  campus.add(petals);
   const flake = new THREE.Object3D();
 
   let time = 0;
 
   return {
+    campus,
     /** Lọc ảnh kiểu rẻ nhất, cho máy vẽ bằng CPU. Gọi trước lần vẽ đầu. */
     lightTextures() {
       for (const map of [ground, trees, props]) Object.assign(map, { anisotropy: 1, minFilter: THREE.LinearMipmapNearestFilter });

@@ -1,6 +1,6 @@
-import { ARMED, C, CHARGE, COURT, HIT_Y, HOME, SERVE, STEP, TAP, type Level } from './constants.ts';
+import { ARMED, CHARGE, COURT, HIT_Y, HOME, SERVE, STEP, TAP, type Level } from './constants.ts';
 import { clamp, lerp, predictPath, random, sign, teamOf, type Point, type Sample, type Side, type Vec } from './physics.ts';
-import { landsIn, makeIntent, planShot, steer, type Intent, type Player, type World } from './player.ts';
+import { blind, landsIn, makeIntent, outside, paired, planShot, runSpeed, steer, type Intent, type Player, type World } from './player.ts';
 
 export type Ai = {
   intent: Intent;
@@ -18,7 +18,7 @@ const spread = (w: World, size: number) => (random(w) * 2 - 1) * size;
 
 const gap = (p: Player, s: Sample) => Math.hypot(s.pos.x - p.pos.x, s.pos.z - p.pos.z);
 /** Chạy hết sức vẫn còn thiếu bao nhiêu mét mới với tới bóng ở điểm này. */
-const shortOf = (p: Player, s: Sample) => Math.max(0, gap(p, s) - 0.6 - C.run * p.speed * Math.max(0, s.time - 0.1));
+const shortOf = (p: Player, s: Sample) => Math.max(0, gap(p, s) - 0.6 - runSpeed(p) * Math.max(0, s.time - 0.1));
 
 /** Chỗ đón bóng: chỗ kịp chạy tới, bóng càng cao càng tốt để đập. Vô-lê thì phải đứng hẳn ngoài kitchen. */
 function pickSpot(w: World, i: number, path: Sample[]) {
@@ -39,6 +39,7 @@ function pickSpot(w: World, i: number, path: Sample[]) {
 
 /** Đánh đôi: ai trong đội tới chỗ đón bóng dễ hơn thì người đó đỡ. */
 export function claim(w: World, side: Side): number {
+  if (w.duel) return w.duel.pair[side];
   if (w.players.length === 2) return side;
   const path = predictPath(w.ball);
   const [a, b] = [side, side + 2].map((i) => {
@@ -50,7 +51,7 @@ export function claim(w: World, side: Side): number {
 
 /** Chỗ trống bên kia lưới. Đánh đôi thì trong vài chỗ, lấy chỗ xa cả hai người nhất, nên hay nhắm giữa hai người. */
 function openX(w: World, side: Side) {
-  const [a, b] = w.players.filter((_, i) => teamOf(i) !== side).map((p) => p.pos.x);
+  const [a, b] = w.players.filter((_, i) => teamOf(i) !== side && !outside(w, i)).map((p) => p.pos.x);
   if (b === undefined) return (a > 0 ? -1 : 1) * lerp(1.2, COURT.halfW - 0.45, random(w));
   const room = (x: number) => Math.min(Math.abs(x - a), Math.abs(x - b));
   return [-2.35, -1.2, 0, 1.2, 2.35].reduce((best, x) => (room(x) > room(best) ? x : best)) + spread(w, 0.25);
@@ -60,6 +61,8 @@ function decide(ai: Ai, w: World, i: number, level: Level) {
   const side = teamOf(i);
   const me = w.players[i];
   const s = sign(side);
+  // Đang đánh chuẩn thì cứ đánh mạnh vào chỗ trống. 2v2 thì bên kia hai người, ít chỗ trống nên giữ lối cũ.
+  if (me.buff > 0 && !w.players[2]) level = { ...level, dink: level.dink * 0.3, power: 0.95, place: 0.95 };
   const path = predictPath(w.ball);
   const land = path.find((q) => q.bounces === 1);
   ai.plan = null;
@@ -75,7 +78,7 @@ function decide(ai: Ai, w: World, i: number, level: Level) {
   const high = spot.pos.y > COURT.netSide + 0.15;
   const smash = spot.pos.y > 1.5;
   // Phải chạy gần hết sức mới tới nơi thì trả bóng an toàn, đừng cố ăn điểm.
-  const rush = gap(me, spot) - 0.6 > C.run * level.speed * (spot.time - 0.15) * 0.6;
+  const rush = gap(me, spot) - 0.6 > runSpeed(me) * (spot.time - 0.15) * 0.6;
   const roll = random(w);
   // Pha càng dài càng nôn nóng: bớt dink, đánh mạnh hơn, nhắm góc nhiều hơn.
   const itch = Math.max(0, w.hits - level.patience);
@@ -83,7 +86,7 @@ function decide(ai: Ai, w: World, i: number, level: Level) {
   const soft = !high && roll < (near ? calm : level.dink * (Math.abs(spot.pos.z) < 6 ? 0.5 : 0.15)); // thả bóng từ cuối sân rất dễ vướng lưới
   const lob = !soft && !high && random(w) < level.lob;
   let power = clamp(level.power + (smash ? 0.4 : high ? 0.35 : 0) + Math.min(0.4, itch * 0.03) + spread(w, 0.15), 0.05, 1);
-  if (w.players.length === 2) ai.home = (soft || near || smash) && random(w) < level.net ? HOME.net : near ? 3.6 : HOME.back; // thả bóng ngắn hay đập xong thì theo lên lưới
+  if (!paired(w)) ai.home = (soft || near || smash) && random(w) < level.net ? HOME.net : near ? 3.6 : HOME.back; // thả bóng ngắn hay đập xong thì theo lên lưới
   let x = spread(w, COURT.halfW - 0.6);
   if (random(w) < level.place + (smash ? 0.25 : 0) + itch * 0.03) x = openX(w, side);
   ai.intent.aim = { x, z: -s * (soft ? 1.35 : lob ? 5.6 : smash ? lerp(4.2, 5.8, random(w)) : high && near ? lerp(3.2, 5, random(w)) : lerp(4.6, 5.8, random(w))) };
@@ -124,7 +127,7 @@ export function stepAi(ai: Ai, w: World, i: number, level: Level): Intent {
   const side = teamOf(i);
   const s = sign(side);
   const p = w.players[i];
-  const mate = w.players[i ^ 2]; // đánh đơn thì không có
+  const mate = paired(w) ? w.players[i ^ 2] : null;
   p.speed = level.speed;
   p.error = level.error;
   if (ai.seen !== w.hitId) {
@@ -134,7 +137,8 @@ export function stepAi(ai: Ai, w: World, i: number, level: Level): Intent {
     intent.hold = intent.lob = false;
     if (mate && w.live) ai.home = pairHome(w, i, level);
   }
-  if (w.live && w.lastHit !== side && ai.wait > 0 && (ai.wait -= STEP) <= 0) decide(ai, w, i, level);
+  // Bóng còn trong sương thì chưa biết bay đi đâu.
+  if (w.live && w.lastHit !== side && !blind(w, side) && ai.wait > 0 && (ai.wait -= STEP) <= 0) decide(ai, w, i, level);
 
   const { plan } = ai;
   if (!w.live) ai.home = HOME.back;
@@ -146,7 +150,7 @@ export function stepAi(ai: Ai, w: World, i: number, level: Level): Intent {
     plan.time -= STEP;
     const { time, release, hold } = plan;
     intent.hold = !plan.lob && time < release + hold && time > release;
-    intent.lob = plan.lob && time < release;
+    intent.lob = plan.lob && time < release && time > -ARMED;
     if (time < -ARMED) ai.plan = null;
   }
   // Giao bóng: ngắm quanh giữa ô, giữ nút theo sức của từng mức.

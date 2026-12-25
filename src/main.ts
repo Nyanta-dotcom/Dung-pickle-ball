@@ -1,11 +1,12 @@
 import { createAudio } from './audio.ts';
 import { LEVELS, MAX_DELTA, ME, STEP } from './constants.ts';
 import { createInput } from './input.ts';
-import { createNet, type Room } from './net.ts';
+import { createNet, type Room, type Terms } from './net.ts';
 import { createGuest, createRemote, hostWishes, isNews, snapshot, type Remote } from './online.ts';
 import type { GameEvent } from './physics.ts';
 import { newGame, startMatch, tick, toMenu, type Game } from './rules.ts';
 import { createScene } from './scene.ts';
+import { skillOf } from './skills.ts';
 import { bindButtons, debugPanel, drawRoom, drawUi, showFlaw, showPing, showPower } from './ui.ts';
 
 const canvas = document.createElement('canvas');
@@ -84,7 +85,7 @@ function seatPeople({ seats, me, playing }: Room) {
   // Có người vào giữa trận thì nhân vật ở vài chỗ đổi theo.
   game.cast.forEach((was, i) => {
     const { who, owner } = seats[i ^ me];
-    if (who !== was) game.levels[i] = LEVELS[(game.cast[i] = who)];
+    if (who !== was) game.cast[i] = who;
     if (owner) Object.assign(game.world.players[i], { speed: 1, error: 1 });
   });
 }
@@ -116,15 +117,20 @@ const setPaused = (on: boolean) => {
   input.reset();
   if (net.hosting && net.room!.playing) broadcast();
 };
+let terms: Terms = { skills: true, level: 1 };
+function begin(cast: number[]) {
+  Object.assign(game, { skills: terms.skills, level: LEVELS[terms.level] });
+  startMatch(game, cast);
+  setPaused(false);
+}
 bindButtons({
-  start(foe, mate, foe2, me) {
-    startMatch(game, foe, mate, foe2, me);
-    setPaused(false);
-  },
-  again() {
-    const [me, foe, mate, foe2] = game.cast;
-    startMatch(game, foe, mate, foe2, me);
-    setPaused(false);
+  start: begin,
+  again: () => begin(game.cast),
+  terms(next) {
+    terms = { ...next };
+    if (guest) return; // luật của trận này là của chủ phòng
+    game.skills = terms.skills;
+    net.setTerms(terms);
   },
   resume: () => setPaused(false),
   menu() {
@@ -132,15 +138,14 @@ bindButtons({
     net.setPlaying(false);
   },
   show: view.show,
-  create: (pair, me) => net.create(pair, me),
+  create: (pair, me) => net.create(pair, me, terms),
   enter: (code, me) => net.enter(code, me),
   sit: net.sit,
+  pick: net.pick,
   go() {
     const { seats, me } = net.room!;
-    const [mine, foe, mate, foe2] = seats.map((_, i) => seats[i ^ me].who);
-    startMatch(game, foe, mate, foe2, mine);
     net.setPlaying(true);
-    setPaused(false);
+    begin(seats.map((_, i) => seats[i ^ me].who));
   },
   leave() {
     guest = null;
@@ -152,7 +157,7 @@ bindButtons({
   quality: view.setQuality,
   tick: audio.onMenu,
 });
-const playing = () => ['awaken', 'serve', 'rally', 'point'].includes(game.state);
+const playing = () => ['skill', 'serve', 'rally', 'point'].includes(game.state);
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && playing() && !document.querySelector('dialog[open]')) setPaused(!paused);
 });
@@ -164,11 +169,13 @@ document.addEventListener('visibilitychange', () => {
 
 let told: Game['state'] = 'menu';
 /** Tiếng theo trạng thái vừa đổi. */
-function announce({ state, loser }: Game) {
+function announce(g: Game) {
+  const { state, loser } = g;
   if (state === told) return;
+  const resumed = told === 'skill';
   told = state;
-  if (state === 'point') audio.onPoint(loser === 1);
-  if (state === 'awaken') audio.onAwaken();
+  if (state === 'point' && !resumed) audio.onPoint(loser === 1);
+  if (g.act) audio.onSkill(skillOf(g, g.act.by));
   if (state === 'win' || state === 'lose') audio.onEnd(state === 'win');
 }
 function react(events: GameEvent[], seen = game) {
@@ -217,7 +224,7 @@ function frame(now: number) {
     if (view.steps(i) !== steps[i]) audio.onStep(i % 2, game.world.players[i].pos.x);
     steps[i] = view.steps(i);
   });
-  drawUi(seen, paused, view.out, !guest ? '' : hostPaused ? 'Chủ phòng đang tạm dừng' : quiet > QUIET ? 'Mạng chậm, đang chờ chủ phòng…' : '');
+  drawUi(seen, paused, view.out, input.intent.aim.x, !guest ? '' : hostPaused ? 'Chủ phòng đang tạm dừng' : quiet > QUIET ? 'Mạng chậm, đang chờ chủ phòng…' : '');
   showPing(guest && playing() ? guest.lag : 0);
   const me = game.world.players[0];
   showPower(playing() ? me.held : 0, view.shoulder(me));

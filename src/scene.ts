@@ -3,18 +3,20 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { canvasTexture, createArena, SUN } from './arena.ts';
+import { canvasTexture, createArena, PEAK_ENV, SUN } from './arena.ts';
 import { createPerson, type Look } from './characters.ts';
-import { BALL_R, C, CHARGE, COURT, HIT_Y, ME, SERVE, STEP } from './constants.ts';
+import { BALL_R, C, CAST, CHARGE, COURT, HIT_Y, ME, SERVE, SKILLS, STEP } from './constants.ts';
 import { createEffects } from './effects.ts';
-import { clamp, predictPath, sign, teamOf, type GameEvent, type Sample, type Side, type Vec } from './physics.ts';
-import { atHand, canHit, gapTo, inKitchen, landsIn, type Intent, type Player } from './player.ts';
+import { createMagic, OPEN_AT } from './magic.ts';
+import { clamp, lerp, predictPath, sign, teamOf, type GameEvent, type Point, type Sample, type Side, type Vec } from './physics.ts';
+import { atHand, behindFog, blind, canHit, gapTo, inKitchen, landsIn, outside, type Intent, type Player } from './player.ts';
 import { createGovernor, LEVELS, START_LEVEL } from './quality.ts';
 import { serveAim, type Game } from './rules.ts';
+import { skillOf } from './skills.ts';
 import type { View } from './stroke.ts';
 
 const BALL_SCALE = 1.4; // vẽ bóng to hơn thật cho dễ nhìn, và càng xa máy quay càng to thêm
-/** Vẻ ngoài của từng nhân vật, cùng thứ tự với LEVELS trong constants.ts. */
+/** Vẻ ngoài của từng nhân vật, cùng thứ tự với CAST trong constants.ts. */
 const LOOKS: Look[] = [
   { shirt: '#dedcda', accent: 0x2fbf71, tie: false, cut: 'short', hair: new THREE.Color(2.4, 1.75, 1.35), pale: false, tee: 'rim' },
   { shirt: '#d6d6e0', accent: 0x3a6bff, tie: true, cut: 'crop', hair: new THREE.Color(1.25, 1.3, 1.5), pale: true, glasses: true, plump: 1 },
@@ -30,8 +32,12 @@ const STAGE: Record<number, { x: number; z: number }[]> = {
   2: [{ x: 0.55, z: 7.1 }, { x: 1.85, z: 7.1 }],
   4: [{ x: 0.45, z: 6 }, { x: 2.15, z: 6 }, { x: 1.15, z: 5.5 }, { x: 2.85, z: 5.5 }],
 };
+/** Quay ngược thời gian: tua lại pha bóng trong chừng này giây, xong trước khi cảnh hết một chút. */
+const REWIND = { time: 1.35, rest: 0.25 };
+const TAPE = 1500; // khung hình giữ lại để tua
+const MOON = new THREE.Color(0.42, 0.5, 1); // ánh sáng trong lãnh địa
 const makeView = (): View => ({
-  x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, serve: false, offer: false, over: false, happy: false, calm: false, mood: 0,
+  x: 0, z: 0, vx: 0, vz: 0, ball: { x: 0, y: 0, z: 0 }, contact: null, left: 9, ready: false, charge: 0, hits: 0, force: 0, hitAt: { x: 0, y: 0, z: 0 }, serve: false, offer: false, over: false, happy: false, calm: false, mood: 0, pose: null,
 });
 
 /** Tắt tăng tốc phần cứng thì trình duyệt vẽ 3D bằng CPU, rất chậm. */
@@ -72,6 +78,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
   scene.add(floor);
 
   const effects = createEffects(scene);
+  const magic = createMagic(scene);
   // Bóng pickleball: vỏ nhựa vàng chanh có 40 lỗ.
   const holes = canvasTexture(512, 256, (c) => {
     c.fillStyle = '#fff';
@@ -180,7 +187,6 @@ export async function createScene(canvas: HTMLCanvasElement) {
       target.dispose(); // cấp phát lại với số mẫu mới
     }
     setPlain(!shadows);
-    haze.intensity = shadows ? 0 : 1; // vật liệu rẻ không nhận sáng từ môi trường nên bù bằng đèn này
     sun.castShadow = floor.visible = shadows;
     for (const p of people) p.setCheap(!shadows);
     resize();
@@ -194,10 +200,24 @@ export async function createScene(canvas: HTMLCanvasElement) {
   const goal = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const screen = { x: 0, y: 0 };
+  let filming = false; // máy quay đang ở gần người ra chiêu
   let path: Sample[] = [];
   let pathId = -1;
   let pathAt = 0; // clock lúc tính path
   let age = 0; // giây từ lúc tính path
+  /** Pha bóng đang chơi hoặc vừa xong, để tua ngược khi có người quay gacha. */
+  let tape: { ball: Vec; at: Point[] }[] = [];
+  let last: Game['state'] = 'menu';
+
+  /** Cảnh tua ngược: người và bóng đi giật lùi theo cuốn băng. */
+  function rewound(g: Game): Game {
+    const { timer, world: w } = g;
+    const gone = clamp((timer - (SKILLS.gacha.scene - REWIND.time - REWIND.rest)) / REWIND.time, 0, 1);
+    const shot = tape[Math.floor((1 - gone) * (tape.length - 1))];
+    if (!shot) return g;
+    const still = { x: 0, y: 0, z: 0 };
+    return { ...g, act: null, state: 'rally', world: { ...w, live: false, ball: { pos: shot.ball, vel: still }, players: w.players.map((p, i) => ({ ...p, pos: shot.at[i], vel: still, held: 0, shot: null })) } };
+  }
 
   /** Đổi sang hệ tọa độ của người đó: bên người chơi thì xoay nửa vòng quanh giữa sân. */
   const turn = (to: Vec, v: Vec, side: Side) => Object.assign(to, { x: -v.x * sign(side), y: v.y, z: -v.z * sign(side) });
@@ -221,28 +241,30 @@ export async function createScene(canvas: HTMLCanvasElement) {
   function drawPerson(g: Game, i: number, dt: number) {
     const w = g.world;
     const v = views[i];
-    const still = { vx: 0, vz: 0, contact: null, left: 9, serve: false, ready: false, offer: false, charge: 0 };
+    const still = { vx: 0, vz: 0, contact: null, left: 9, serve: false, ready: false, offer: false, charge: 0, pose: null };
     if (g.state === 'menu') {
       // Ngoài trận: đứng gần máy quay, quay mặt lại. Người vừa được chọn thì ra oai một chút.
       const entering = performance.now() - chosenAt[i] < 1300;
       Object.assign(v, STAGE[stage.length][i], still, { over: entering, happy: true, calm: !entering, mood: stage[i] });
       Object.assign(v.ball, { x: eye.x, y: eye.y, z: eye.z });
-      people[i].setAwake(0);
+      people[i].setAwake(+(CAST[stage[i]].skill === 'puzzle'));
       people[i].update(v, dt, false);
       return;
     }
     const p = w.players[i];
     const side = teamOf(i);
-    const rising = g.state === 'awaken' && g.awake === i;
-    people[i].setAwake(rising ? clamp((g.timer - 0.9) / 1.5, 0, 1) : g.awake === i ? 1 : 0);
-    if (rising) {
-      // Vào phase 2: quay mặt về máy quay, báu vật rơi xuống ngực, rồi giơ vợt.
-      const armed = g.timer > 2.3;
-      Object.assign(v, { x: p.pos.x, z: p.pos.z }, still, { over: armed, happy: true, calm: !armed, mood: 2 });
+    const skill = g.act?.by === i ? skillOf(g, i) : null;
+    people[i].setAwake(skill === 'puzzle' ? clamp((g.timer - 0.3) / 0.8, 0, 1) : +(p.buff > 0));
+    if (skill && g.timer < SKILLS[skill].close) {
+      // Ra chiêu: quay mặt về máy quay, mỗi skill một dáng.
+      const armed = skill === 'bark' || (skill === 'puzzle' && g.timer > 1.05) || (skill === 'fog' && g.timer > 0.4);
+      Object.assign(v, { x: p.pos.x, z: p.pos.z }, still, { over: armed, happy: true, calm: !armed, mood: skill === 'bark' ? 1 : 2 });
+      v.pose = skill === 'gacha' ? 'phone' : skill === 'domain' ? 'sign' : null;
       Object.assign(v.ball, { x: eye.x, y: eye.y, z: eye.z });
       people[i].update(v, dt, false);
       return;
     }
+    v.pose = null;
     v.calm = false;
     const s = -sign(side);
     Object.assign(v, { x: p.pos.x * s, z: p.pos.z * s, vx: p.vel.x * s, vz: p.vel.z * s });
@@ -294,11 +316,18 @@ export async function createScene(canvas: HTMLCanvasElement) {
     },
     /** dt: giây hình ảnh đã trôi. realDt: giây thật giữa hai khung, không giới hạn. */
     draw(g: Game, intent: Intent, dt: number, realDt: number) {
+      const act = g.act && skillOf(g, g.act.by);
+      const close = !!act && g.timer < SKILLS[act].close; // máy quay đang ở gần người ra chiêu
+      const caught = act === 'domain' && g.timer > OPEN_AT + 0.6 ? [g.act!.by, g.act!.foe] : null;
+      if (g.state === 'rally' && last === 'serve') tape = [];
+      if (g.state === 'rally' || g.state === 'point') tape.length < TAPE && tape.push({ ball: { ...g.world.ball.pos }, at: g.world.players.map((p) => ({ ...p.pos })) });
+      if (g.state !== 'skill') last = g.state;
+      if (act === 'gacha' && !close) g = rewound(g);
       const next = auto ? govern(level, realDt) : level;
       if (next !== level) setLevel(next);
       const cast = g.state === 'menu' ? stage : g.cast;
       people.forEach((p, i) => {
-        p.root.visible = i < cast.length;
+        p.root.visible = i < cast.length && (g.state === 'menu' || (caught ? caught.includes(i) : !outside(g.world, i)));
         if (p.root.visible && worn[i] !== cast[i]) p.setLook(LOOKS[(worn[i] = cast[i])]);
       });
       const w = g.world;
@@ -310,18 +339,22 @@ export async function createScene(canvas: HTMLCanvasElement) {
         path = predictPath(w.ball);
         pathAt = g.clock;
       }
+      if (g.act) pathAt = g.clock - age / STEP; // bóng đứng yên trong lúc có người ra chiêu
       age = (g.clock - pathAt) * STEP;
       cast.forEach((_, i) => drawPerson(g, i, dt));
-      const holding = g.state === 'serve' || g.state === 'menu' || g.state === 'awaken';
+      magic.update(g, w.players.map((p) => p.pos), dt);
+      const inCourt = g.state !== 'menu' && !close;
+      const unseen = w.live && (blind(w, 0) || (act === 'fog' && teamOf(g.act!.by) === 1 && behindFog(w, 0))); // bóng còn trong sương
+      const holding = g.state === 'serve' || g.state === 'menu' || !!act || unseen;
       if (holding) effects.clear(pos);
-      const shake = effects.update(pos, dt, !holding);
+      const shake = Math.max(effects.update(pos, dt, !holding), act === 'bark' && close ? 0.9 : 0, act === 'domain' && close && g.timer > OPEN_AT ? 0.5 : 0);
 
       ball.position.copy(pos);
       ball.rotation.x += (w.ball.vel.z / BALL_R) * dt * 0.25; // lăn chậm hơn thật để mắt kịp thấy lỗ bóng
       ball.rotation.z -= (w.ball.vel.x / BALL_R) * dt * 0.25;
       const grow = clamp(eye.distanceTo(ball.position) / 9, 1, 1.75);
       ball.scale.setScalar(BALL_SCALE * grow);
-      ball.visible = shadow.visible = g.state !== 'menu' && g.state !== 'awaken';
+      ball.visible = shadow.visible = inCourt && !unseen;
       ghost.visible = w.live; // bóng còn trên tay thì khuất là đúng
       shadow.position.set(pos.x, 0.022, pos.z);
       shadow.scale.setScalar(grow + pos.y * 0.35);
@@ -329,19 +362,20 @@ export async function createScene(canvas: HTMLCanvasElement) {
       // Chỗ bóng sẽ nảy bên người chơi: vàng là bóng của mình, xanh là của đồng đội, đỏ là ra ngoài (cứ để bóng đi).
       const fall = w.live && w.lastHit === 1 && w.bounces === 0 ? path.find((s) => s.bounces === 1) : null;
       const land = fall?.pos;
-      landing.visible = !!land && land.z > 0;
+      landing.visible = !!land && land.z > 0 && inCourt && !unseen;
       if (land) {
         landing.scale.setScalar(1 + clamp(fall!.time - age, 0, 1) * 1.5); // vòng khép dần theo lúc bóng rơi
         landing.position.set(land.x, 0.02, land.z);
         landing.material.color.set(!landsIn(w, land.x, land.z) ? OUT : w.taker === 0 ? 0xffdf3f : MATE);
       }
       const target = g.state === 'serve' && w.server === 0 ? serveAim(w, intent.aim) : intent.aim;
-      aim.visible = g.state === 'serve' || g.state === 'rally' || g.state === 'point';
+      const watching = outside(w, 0); // mình đang bị để lại ngoài lãnh địa
+      aim.visible = (g.state === 'serve' || g.state === 'rally' || g.state === 'point') && !watching;
       aim.position.set(target.x, 0.022, target.z);
       aim.scale.setScalar(clamp((eye.z - target.z) / 10, 1, 1.7)); // ở xa thì to hơn cho dễ thấy
       aim.material.color.set(target.z > -COURT.kitchen ? 0x8dff9a : 0xff9a2e); // xanh lá: đang ngắm vào kitchen
       const now = canHit(w, 0);
-      reach.visible = g.state !== 'menu' && g.state !== 'awaken';
+      reach.visible = inCourt && !watching;
       reach.position.set(me.pos.x, 0.018, me.pos.z);
       reach.scale.setScalar(C.reach);
       reach.material.color.set(now ? 0x6dff4a : 0xffffff);
@@ -350,22 +384,31 @@ export async function createScene(canvas: HTMLCanvasElement) {
 
       const t = performance.now();
       const menu = g.state === 'menu';
-      const star = g.state === 'awaken' ? w.players[g.awake].pos : null; // máy quay lại gần trùm lúc vào phase 2
-      const k = 1 - Math.exp(-dt * (menu ? 4 : star ? 3.2 : 7));
+      const star = close ? w.players[g.act!.by].pos : null;
+      // Cắt cảnh thẳng tới người ra chiêu rồi cắt về chỗ cũ, người chơi khỏi mất phương hướng.
+      const cut = !!star !== filming;
+      filming = !!star;
+      const k = cut ? 1 : 1 - Math.exp(-dt * (menu ? 4 : 7));
       // Trang chủ: máy quay thấp và gần, nhân vật ở nửa phải, tòa nhà phía sau.
       if (menu) goal.set(Math.sin(t * 0.0002) * 0.12, 1.4, stage.length > 1 ? 10.8 : 9.75);
-      else if (star) goal.set(star.x + Math.sin(g.timer * 0.5 - 0.6) * 0.5, 1.45, star.z + 2.2);
+      else if (star) goal.set(star.x + 0.35 - g.timer * 0.12, 1.42, star.z + 2.5 - g.timer * 0.16);
       else goal.set(me.pos.x * 0.8, 4, Math.max(me.pos.z, 3.2) + 5.1);
       eye.lerp(goal, k);
       if (menu) goal.set(eye.x * 0.4, 1.7, eye.z - 14);
-      else if (star) goal.set(star.x, 1.3, star.z);
+      else if (star) goal.set(star.x, 1.32, star.z);
       // Nhìn chếch theo bóng, và ngước lên khi bóng bổng.
       else goal.set(eye.x * 0.8 + pos.x * (pos.z > 0 ? 0.29 : 0.18), Math.max(0, pos.y - 2.4) * (pos.z > -6 ? 1.1 : 0.66), eye.z - 14);
       look.lerp(goal, k);
       camera.position.set(eye.x + Math.sin(t * 0.09) * shake * 0.02, eye.y + Math.cos(t * 0.11) * shake * 0.02, eye.z);
       camera.lookAt(look);
       camera.updateMatrixWorld();
-      arena.update(dt);
+      const night = magic.night;
+      arena.campus.visible = !magic.sealed;
+      sun.color.copy(SUN.color).lerp(MOON, night);
+      sun.intensity = SUN.power * lerp(1, 0.62, night);
+      scene.environmentIntensity = PEAK_ENV * lerp(1, 0.4, night);
+      haze.intensity = LEVELS[level].shadows ? 0 : lerp(1, 0.5, night); // vật liệu rẻ không nhận sáng từ môi trường nên bù bằng đèn này
+      if (arena.campus.visible) arena.update(dt);
       if (LEVELS[level].glow) composer.render(dt);
       else renderer.render(scene, camera);
     },

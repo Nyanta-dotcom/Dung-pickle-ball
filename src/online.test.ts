@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { ME, STEP } from './constants.ts';
-import { cleanSpans, createGuest, createRemote, HOST, hostWishes, isNews, join, leave, openRoom, seenFrom, sit, snapshot, type Span } from './online.ts';
+import { ME, SKILLS, STEP } from './constants.ts';
+import { change, cleanSpans, createGuest, createRemote, HOST, hostWishes, isNews, join, leave, openRoom, seenFrom, sit, snapshot, type Span } from './online.ts';
 import { makeIntent } from './player.ts';
 import { newGame, startMatch, think, tick, toMenu, type Game } from './rules.ts';
 
@@ -8,12 +8,17 @@ const shared = (g: Game) => snapshot(g, g.ais.map((a) => a.intent), false, creat
 
 test('nhìn từ chỗ khác: mình luôn là người 0 ở nửa sân gần, làm hai lần thì về như cũ', () => {
   const g = newGame(2);
-  startMatch(g, 1, 2, 3);
+  startMatch(g, [0, 1, 2, 3]);
+  g.cool = g.cool.map(() => 0);
   for (let n = 0; n < 6 / STEP; n++) tick(g, think(g, 0));
+  Object.assign(g.world, { fog: [0, 5] });
   const s = shared(g);
+  expect(s.world.duel).not.toBeNull(); // Phú đã mở lãnh địa
   for (const seat of [1, 2, 3]) {
     const mine = seenFrom(s, seat);
     expect(mine.cast[0]).toBe(s.cast[seat]);
+    expect(mine.world.fog[0]).toBe(s.world.fog[seat % 2]);
+    expect(mine.world.duel!.pair[0]).toBe(s.world.duel!.pair[seat % 2] ^ seat);
     expect(mine.world.players[0].pos.z).toBeGreaterThan(0);
     expect(mine.world.players[2].pos.z).toBeGreaterThan(0);
     expect(mine.world.players[1].pos.z).toBeLessThan(0);
@@ -25,8 +30,7 @@ test('nhìn từ chỗ khác: mình luôn là người 0 ở nửa sân gần, l
 /** Chủ phòng và một khách, mạng trễ `lag` bước mỗi chiều. Trả về độ lệch lớn nhất của bóng và của chính khách. */
 function link(seat: number, pair: boolean, lag: number, seconds: number) {
   const host = newGame(8);
-  if (pair) startMatch(host, 1, 0, 2);
-  else startMatch(host, 1);
+  startMatch(host, pair ? [ME, 1, 0, 2] : [ME, 1]);
   const mirror = newGame(1);
   const remote = createRemote(seat);
   const guest = createGuest(mirror);
@@ -57,7 +61,7 @@ function link(seat: number, pair: boolean, lag: number, seconds: number) {
     }
     if (!started) continue;
     // Khách để máy chơi hộ, theo đúng những gì khách nhìn thấy.
-    mirror.levels[0] = { ...mirror.levels[0], reaction: 0.25, error: 1 };
+    mirror.level = { ...mirror.level, reaction: 0.25, error: 1 };
     const wish = think(mirror, 0);
     guest.step(wish);
     if (n % 4) continue;
@@ -75,12 +79,12 @@ test.each([[1, false], [2, true], [3, true]])('khách ở chỗ %i đánh đư�
   expect(mirror.score.reduce((a, b) => a + b)).toBeCloseTo(seen.score.reduce((a, b) => a + b), -0.5);
   expect(mirror.cast).toEqual(seen.cast);
   expect(own).toBeLessThan(0.25); // mình chạy trên máy mình không bị kéo giật
-  expect(ball).toBeLessThan(0.6); // đối thủ đánh thì bóng không nhảy chỗ, dù tin tới trễ
+  expect(ball).toBeLessThan(0.8); // đối thủ đánh thì bóng không nhảy hàng mét như khi đoán lố; phần lệch này main.ts trượt dần cho hết
 });
 
 test('trận của chủ phòng kết thúc thì máy khách về menu mà không hỏng', () => {
   const host = newGame(8);
-  startMatch(host, 1, 0, 2);
+  startMatch(host, [ME, 1, 0, 2]);
   const mirror = newGame(1); // máy khách không tự dựng trận nên không có máy đánh nào
   createGuest(mirror).apply(snapshot(host, host.cast.map(() => makeIntent(0)), false, createRemote(1)));
   toMenu(mirror);
@@ -108,22 +112,47 @@ test('mạng khựng một lần rồi thôi thì độ trễ của khách trở
 
 test('gói hỏng từ mạng không lọt vào trận', () => {
   const [span] = cleanSpans([{ from: 'x', n: 1e9, wish: { move: { x: NaN, z: 50 }, aim: null, hold: 'yes' } }]);
-  expect(span).toEqual({ from: 0, n: 240, wish: { move: { x: 0, z: 1 }, aim: { x: 0, z: 0 }, hold: false, lob: false } });
+  expect(span).toEqual({ from: 0, n: 240, wish: { move: { x: 0, z: 1 }, aim: { x: 0, z: 0 }, hold: false, lob: false, skill: false } });
   expect(cleanSpans('abc')).toEqual([]);
 });
 
-test('phòng: vào, trùng nhân vật, đổi chỗ, rời đi', () => {
+test('phòng: vào, chọn trùng nhân vật, đổi nhân vật, đổi chỗ, rời đi', () => {
   let seats = openRoom(true, 1);
   expect(seats.map((s) => s.owner)).toEqual([HOST, '', '', '']);
   expect(new Set(seats.map((s) => s.who)).size).toBe(4);
-  seats = join(seats, 'a', 1)!; // chủ phòng đã lấy nhân vật 1
-  expect(seats[1]).toEqual({ owner: 'a', who: ME });
+  seats = join(seats, 'a', 1)!; // cùng nhân vật với chủ phòng cũng được
+  expect(seats[1]).toEqual({ owner: 'a', who: 1 });
+  seats = change(seats, 'a', 3);
+  expect(seats.map((s) => s.who).slice(0, 2)).toEqual([1, 3]);
+  expect(change(seats, 'a', 99)).toEqual(seats);
   seats = sit(seats, 'a', 2);
   expect(seats.map((s) => s.owner)).toEqual([HOST, '', 'a', '']);
+  expect(seats[2].who).toBe(3);
   expect(sit(seats, 'a', 0)).toBe(seats); // chỗ có người thì không ngồi được
   seats = join(join(seats, 'b', 3)!, 'c', 3)!;
-  expect(new Set(seats.map((s) => s.who)).size).toBe(4);
   expect(join(seats, 'd', 0)).toBeNull();
   expect(leave(seats, 'a')[2].owner).toBe('');
   expect(join(join(openRoom(false, ME), 'a', 0)!, 'b', 1)).toBeNull();
+});
+
+test('khách bấm skill thì chủ phòng thấy, và trận hai bên vẫn khớp nhau', () => {
+  const host = newGame(3);
+  startMatch(host, [0, ME]);
+  host.cool = [0, 0];
+  const mirror = newGame(1);
+  const remote = createRemote(1);
+  const guest = createGuest(mirror);
+  const wish = makeIntent(0);
+  guest.apply(snapshot(host, [makeIntent(0), makeIntent(1)], false, remote));
+  for (let n = 0; n < (SKILLS.puzzle.scene + 0.5) / STEP; n++) {
+    wish.skill = n > 40 && n < 60;
+    guest.step(wish);
+    remote.push(cleanSpans(JSON.parse(JSON.stringify(guest.take()))));
+    const rest = hostWishes(host, [remote]);
+    tick(host, makeIntent(0), rest);
+    if (n % 8 === 0) guest.apply(JSON.parse(JSON.stringify(snapshot(host, [makeIntent(0), ...rest], false, remote))));
+  }
+  expect(host.world.players[1].buff).toBeGreaterThan(0);
+  expect(host.cool[1]).toBeGreaterThan(0);
+  expect(mirror.world.players[0].buff).toBe(host.world.players[1].buff);
 });

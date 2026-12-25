@@ -1,10 +1,11 @@
 import { claim, makeAi, stepAi, type Ai } from './ai.ts';
-import { BALL_R, C, COURT, HOME, LEVELS, ME, PHASE2, POINT, SERVE, SLIDE, STEP, WIN, type Level } from './constants.ts';
+import { BALL_R, C, COURT, HOME, LEVELS, ME, POINT, SERVE, SKILLS, SLIDE, STEP, WIN, type Level } from './constants.ts';
 import { clamp, inCourt, lerp, other, sign, stepBall, teamOf, type GameEvent, type Point, type Side } from './physics.ts';
-import { inKitchen, landsIn, makeIntent, makePlayer, steer, stepPlayer, strike, type Intent, type World } from './player.ts';
+import { inKitchen, landsIn, makeIntent, makePlayer, outside, paired, steer, stepPlayer, strike, type Duel, type Intent, type World } from './player.ts';
+import { affect, canCast, passTime, skillOf, targetOf, wantsSkill } from './skills.ts';
 
-/** awaken: cảnh trùm vào phase 2, xen giữa hai pha. */
-export type State = 'menu' | 'awaken' | 'serve' | 'rally' | 'point' | 'win' | 'lose';
+/** skill: cảnh ra chiêu, cả sân đứng yên rồi tiếp tục như cũ. */
+export type State = 'menu' | 'skill' | 'serve' | 'rally' | 'point' | 'win' | 'lose';
 export type Reason = 'net' | 'out' | 'box' | 'serveKitchen' | 'double' | 'missed' | 'kitchen' | 'slide';
 /** Thống kê cả trận của một người, xem ở màn hình kết thúc. */
 export type Stats = {
@@ -13,6 +14,8 @@ export type Stats = {
   winners: number; // điểm mà bên kia không đỡ được cú của mình
   faults: Partial<Record<Reason, number>>; // vì sao mình làm mất điểm
 };
+/** Những gì cần để dựng lại đầu một pha. */
+export type Round = { score: [number, number]; loser: Side; server: number; right: [number, number]; duel: Duel | null };
 const noStats = (): Stats => ({ longest: 0, fastest: 0, winners: 0, faults: {} });
 
 export type Game = {
@@ -20,11 +23,17 @@ export type Game = {
   timer: number; // giây đã ở trong trạng thái hiện tại
   world: World;
   ais: Ai[]; // mỗi người một bộ, chỉ dùng khi máy điều khiển người đó
-  cast: number[]; // mỗi chỗ đứng là nhân vật nào, theo thứ tự LEVELS
-  levels: Level[]; // sức của từng người khi máy điều khiển
+  cast: number[]; // mỗi chỗ đứng là nhân vật nào, theo thứ tự CAST
+  level: Level; // sức của máy
+  skills: boolean; // trận này có dùng skill
+  cool: number[]; // giây hồi chiêu còn lại của từng người
+  called: boolean[]; // phím skill của từng người ở bước trước
+  armed: boolean[]; // đã bấm, chờ tới lúc ra chiêu được
+  act: { by: number; foe: number; back: State; timer: number } | null; // ai đang ra chiêu, nhắm vào ai, xong thì về đâu
+  now: Round | null; // đầu pha đang chơi
+  was: Round | null; // đầu pha trước
   clock: number; // số bước đã chạy, không về 0 khi sang trận mới
   right: [number, number]; // đánh đôi: ai của mỗi đội đang giữ ô bên phải
-  awake: number; // người đã vào phase 2, -1 là chưa có
   score: [number, number];
   toss: number; // giây từ lúc thả nút giao, 0 là chưa giao
   force: number; // 0-1, lực cú giao
@@ -39,25 +48,29 @@ export type Game = {
 export function newGame(seed: number): Game {
   const world: World = {
     ball: { pos: { x: 0, y: BALL_R, z: 0 }, vel: { x: 0, y: 0, z: 0 } },
-    players: [], lastHit: 1, hitter: 1, taker: 0, hitId: 0, hits: 0, bounces: 0, server: 1, box: -1, live: false, seed,
+    players: [], lastHit: 1, hitter: 1, taker: 0, hitId: 0, hits: 0, bounces: 0, server: 1, box: -1, live: false, fog: [0, 0], duel: null, seed,
   };
-  const g: Game = { state: 'menu', timer: 0, clock: 0, world, ais: [], cast: [], levels: [], right: [0, 1], awake: -1, score: [0, 0], toss: 0, force: 0, fresh: true, stats: [], slide: [], loser: 1, by: 1, reason: 'out' };
-  startMatch(g, 0);
+  const g: Game = {
+    state: 'menu', timer: 0, clock: 0, world, ais: [], cast: [], level: LEVELS[1], skills: true, cool: [], called: [], armed: [], act: null, now: null, was: null,
+    right: [0, 1], score: [0, 0], toss: 0, force: 0, fresh: true, stats: [], slide: [], loser: 1, by: 1, reason: 'out',
+  };
+  startMatch(g, [ME, 0]);
   g.state = 'menu';
   return g;
 }
 
-/** Có đồng đội và đối thủ thứ hai thì là đánh đôi. */
-export function startMatch(g: Game, foe: number, mate?: number, foe2?: number, me = ME) {
-  const cast = mate === undefined || foe2 === undefined ? [me, foe] : [me, foe, mate, foe2];
-  g.cast = cast;
-  g.levels = cast.map((c) => LEVELS[c]);
+/** cast: nhân vật ở từng chỗ, hai người là đánh đơn, bốn người là đánh đôi. */
+export function startMatch(g: Game, cast: number[]) {
+  g.cast = [...cast];
+  g.cool = cast.map((_, i) => SKILLS[skillOf(g, i)].cool / 2);
+  g.called = cast.map(() => false);
+  g.armed = cast.map(() => false);
+  g.act = g.now = g.was = null;
   g.ais = cast.map((_, i) => makeAi(teamOf(i)));
   g.stats = cast.map(noStats);
   g.world.players = cast.map((_, i) => makePlayer(teamOf(i)));
-  g.world.server = 1;
+  Object.assign(g.world, { server: 1, fog: [0, 0] });
   g.right = [0, 1];
-  g.awake = -1;
   g.score = [0, 0];
   g.loser = 1; // đội người chơi giao trước
   toServe(g);
@@ -74,7 +87,7 @@ function enter(g: Game, state: State) {
  * Chỗ đứng của pha tới: điểm đội giao chẵn thì người bên phải giao, lẻ thì người bên trái.
  * Đánh đôi: đội vừa giao vừa thắng thì hai người đổi ô, nên vẫn người cũ giao; người giao bên kia lưới, chéo ô, là người nhận.
  */
-function spots(g: Game) {
+function spots(g: Game, duel: Duel | null = null) {
   const team = other(g.loser);
   const s = sign(team);
   const even = g.score[team] % 2 === 0;
@@ -83,8 +96,8 @@ function spots(g: Game) {
   const pair = g.cast.length > 2;
   if (pair && teamOf(g.world.server) === team) right[team] ^= 2;
   const inBox = (side: Side) => (pair && !even ? right[side] ^ 2 : right[side]);
-  const server = inBox(team);
-  const taker = inBox(g.loser);
+  const server = duel?.pair[team] ?? inBox(team);
+  const taker = duel?.pair[g.loser] ?? inBox(g.loser);
   const at: Point[] = [];
   at[server] = { x: x * SERVE.x, z: s * SERVE.back };
   at[taker] = { x: -x * SERVE.receiveX, z: -s * SERVE.back };
@@ -95,26 +108,56 @@ function spots(g: Game) {
   return { server, taker, right, box: -x, at };
 }
 
-function toServe(g: Game) {
+function toServe(g: Game, duel: Duel | null = null) {
   const w = g.world;
-  const { server, taker, right, box, at } = spots(g);
+  w.duel = duel;
+  g.was = g.now;
+  g.now = { score: [...g.score], loser: g.loser, server: w.server, right: [...g.right], duel };
+  const { server, taker, right, box, at } = spots(g, duel);
   g.right = right;
   Object.assign(w, { server, taker, hitter: server, box, live: false, hits: 0, bounces: 0 });
-  w.players.forEach((p, i) => Object.assign(p, { pos: { ...at[i] }, vel: { x: 0, z: 0 }, held: 0, shot: null }));
+  w.players.forEach((p, i) => Object.assign(p, { pos: { ...at[i] }, vel: { x: 0, z: 0 }, held: 0, shot: null, stun: 0, nerf: duel?.foe === i }));
+  for (const ai of g.ais) ai.serve = 0; // pha bị dựng lại giữa chừng thì máy giao lại từ đầu
   g.slide = at.map(() => 0);
   g.toss = 0;
   holdBall(w);
   enter(g, 'serve');
 }
 
-/** Trùm vào phase 2 nếu đã tới lúc: đổi số trong `levels`, rồi diễn cảnh đeo báu vật trước khi giao quả sau. */
-function awaken(g: Game) {
-  const i = g.cast.findIndex((c) => LEVELS[c].phase2);
-  if (i < 0 || g.awake >= 0 || Math.max(...g.score) < PHASE2.score) return false;
-  g.awake = i;
-  g.levels[i] = { ...g.levels[i], ...g.levels[i].phase2 };
-  enter(g, 'awaken');
-  return true;
+/** Dựng lại đầu một pha đã chơi, có thể đổi người đấu. */
+function replay(g: Game, { score, loser, server, right, duel }: Round, was: Round | null = null) {
+  Object.assign(g, { score: [...score], loser, right: [...right] });
+  g.world.server = server;
+  toServe(g, duel);
+  g.was = was;
+}
+
+/** Bấm skill: bấm sớm quá thì lãnh địa chờ tới đầu pha sau, các skill khác thì thôi. */
+function callSkills(g: Game, intents: Intent[]) {
+  intents.forEach(({ skill, aim }, i) => {
+    if (g.act) return; // người khác vừa ra chiêu, xong cảnh mới xét tiếp
+    if (skill && !g.called[i] && g.skills && g.cool[i] <= 0) g.armed[i] = canCast(g, i) || skillOf(g, i) === 'domain';
+    g.called[i] = skill;
+    if (!g.armed[i] || !canCast(g, i)) return;
+    g.armed[i] = false;
+    g.cool[i] = SKILLS[skillOf(g, i)].cool;
+    g.act = { by: i, foe: targetOf(g, i, aim.x), back: g.state, timer: g.timer };
+    enter(g, 'skill');
+  });
+}
+
+/** Cảnh ra chiêu vừa xong. */
+function release(g: Game, { by, foe, back, timer }: NonNullable<Game['act']>) {
+  g.act = null;
+  const skill = skillOf(g, by);
+  if (skill === 'gacha') return replay(g, (back === 'serve' ? g.was : g.now)!);
+  if (skill === 'domain') {
+    const pair: Duel['pair'] = teamOf(by) === 0 ? [by, foe] : [foe, by];
+    return replay(g, { ...g.now!, duel: { pair, foe } }, g.was);
+  }
+  affect(g, by);
+  enter(g, back);
+  g.timer = timer;
 }
 
 /** Bóng nằm trên tay người giao; lift: đang được tung lên bao nhiêu mét. */
@@ -181,8 +224,9 @@ const STAY = makeIntent(0);
 const BODY = 0.6; // mét, hai đồng đội đứng gần nhau nhất
 
 /** Hai đồng đội không đứng chồng lên nhau: sát quá thì cùng dạt sang hai bên. */
-function separate([a, b, c, d]: World['players']) {
-  if (!c) return;
+function separate(w: World) {
+  if (!paired(w)) return;
+  const [a, b, c, d] = w.players;
   for (const [p, q] of [[a, c], [b, d]]) {
     const dx = p.pos.x - q.pos.x;
     if (Math.hypot(dx, p.pos.z - q.pos.z) >= BODY) continue;
@@ -193,7 +237,12 @@ function separate([a, b, c, d]: World['players']) {
 }
 
 /** Ý định của máy cho người thứ i. */
-export const think = (g: Game, i: number) => stepAi(g.ais[i], g.world, i, g.levels[i]);
+export function think(g: Game, i: number): Intent {
+  if (g.state === 'skill' || outside(g.world, i)) return g.ais[i].intent;
+  const intent = stepAi(g.ais[i], g.world, i, g.level);
+  intent.skill = wantsSkill(g, i);
+  return intent;
+}
 
 /** Một bước game: ý định -> người -> bóng -> luật. rest: ý định của những người còn lại, bỏ trống thì máy điều khiển họ. */
 export function tick(g: Game, mine: Intent, rest?: Intent[]): GameEvent[] {
@@ -203,6 +252,11 @@ export function tick(g: Game, mine: Intent, rest?: Intent[]): GameEvent[] {
   g.clock++;
   rest ??= g.cast.slice(1).map((_, k) => think(g, k + 1));
   g.timer += STEP;
+  if (g.act) {
+    if (g.timer >= SKILLS[skillOf(g, g.act.by)].scene) release(g, g.act);
+    return events;
+  }
+  passTime(g);
   const pressed = mine.hold || mine.lob;
   if (!pressed) g.fresh = true;
   if (g.state === 'rally') g.fresh = false;
@@ -212,11 +266,8 @@ export function tick(g: Game, mine: Intent, rest?: Intent[]): GameEvent[] {
     g.fresh = false;
   }
   let intents = [mine, ...rest];
-
-  if (g.state === 'awaken') {
-    if (g.timer >= PHASE2.time) toServe(g);
-    return events;
-  }
+  callSkills(g, intents);
+  if (g.act) return events;
   if (g.state === 'serve') {
     const p = w.players[w.server];
     const wish = intents[w.server];
@@ -238,8 +289,8 @@ export function tick(g: Game, mine: Intent, rest?: Intent[]): GameEvent[] {
     if (walk) intents = spots(g).at.map((at, i) => ({ ...STAY, move: steer(w.players[i], at) }));
     else if (g.state !== 'point') intents = intents.map(() => STAY);
   }
-  intents.forEach((wish, i) => stepPlayer(w, i, wish, events));
-  separate(w.players);
+  intents.forEach((wish, i) => outside(w, i) || stepPlayer(w, i, wish, events));
+  separate(w);
 
   // Luật kitchen: cấm vô-lê khi chân chạm kitchen, và cấm trượt vào ngay sau cú vô-lê.
   w.players.forEach((p, i) => {
@@ -274,7 +325,7 @@ export function tick(g: Game, mine: Intent, rest?: Intent[]): GameEvent[] {
     record(g);
     const top = Math.max(...g.score);
     if (top >= WIN.score && top - Math.min(...g.score) >= WIN.lead) enter(g, g.score[0] === top ? 'win' : 'lose');
-    else if (!awaken(g)) toServe(g);
+    else toServe(g);
   }
   return events;
 }

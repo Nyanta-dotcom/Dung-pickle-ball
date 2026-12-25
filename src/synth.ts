@@ -169,16 +169,96 @@ export function chime(r: Random) {
   return finish(out, 0.3);
 }
 
-/** Tiếng gầm trầm dâng lên rồi cồng đánh một tiếng, lúc trùm vào phase 2. */
+/** Tiếng gầm trầm dâng lên rồi cồng đánh một tiếng, lúc đeo Trò chơi ngàn năm. */
 export function omen(r: Random) {
-  const out = buffer(3.6);
-  grit(out, 70, 1.4, 1.1, 1.9, 0.5, r);
-  grit(out, 240, 3, 0.35, 1.9, 0.3, r);
+  const out = buffer(2.6);
+  grit(out, 70, 1.4, 1.1, 0.9, 0.5, r);
+  grit(out, 240, 3, 0.35, 0.9, 0.3, r);
   const gong = buffer(1.6);
   ring(gong, [[98, 1, 0.9], [147, 0.7, 0.7], [208, 0.5, 0.5], [311, 0.35, 0.35], [523, 0.18, 0.2]], 0.004, r);
-  const start = Math.floor(1.95 * RATE);
+  const start = Math.floor(0.95 * RATE);
   for (let i = 0; i < gong.length; i++) out[start + i] += gong[i] * 1.4;
   return finish(out, 0.7, 1.4);
+}
+
+/** Giọng trượt theo cao độ: notes là [giây, Hz], nối nhau liền mạch. rough: khàn tới đâu. */
+function throat(out: Float32Array, notes: [number, number][], formants: number[], rough: number, gain: number, r: Random) {
+  let phase = 0;
+  let k = 0;
+  const [first, last] = [notes[0][0], notes.at(-1)![0]];
+  for (let i = Math.floor(first * RATE); i < Math.min(out.length, last * RATE); i++) {
+    const t = i / RATE;
+    while (k < notes.length - 2 && t > notes[k + 1][0]) k++;
+    const [[t0, f0], [t1, f1]] = [notes[k], notes[k + 1]];
+    const f = f0 + (f1 - f0) * ((t - t0) / (t1 - t0)) + (r() - 0.5) * rough * f0;
+    phase += (2 * Math.PI * f) / RATE;
+    let v = 0;
+    for (let h = 1; h * f < 6000 && h < 16; h++) v += (Math.sin(phase * h) * formants.reduce((sum, c) => sum + 1 / (1 + ((h * f - c) / 260) ** 2), 0.06)) / Math.sqrt(h);
+    out[i] += v * gain * Math.min(1, (t - first) * 60, (last - t) * 25);
+  }
+}
+
+/** Lãnh địa mở ra: gà trống gáy "ò ó o o", rồi một tiếng nổ trầm. */
+export function crow(r: Random) {
+  const out = buffer(2.6);
+  const voice = [1100, 1900, 3100];
+  throat(out, [[0, 520], [0.05, 700], [0.17, 690]], voice, 0.05, 0.7, r);
+  throat(out, [[0.21, 720], [0.27, 900], [0.38, 880]], voice, 0.05, 0.9, r);
+  throat(out, [[0.42, 780], [0.52, 1080], [0.75, 1060], [0.95, 860], [1.15, 640]], voice, 0.07, 1, r);
+  const boom = buffer(1.4);
+  thump(boom, 150, 34, 2.2, 0.5);
+  grit(boom, 180, 0.7, 1.2, 0.01, 0.35, r);
+  const at = Math.floor(1.15 * RATE);
+  for (let i = 0; i < boom.length && at + i < out.length; i++) out[at + i] += boom[i];
+  return finish(out, 0.7, 1.3);
+}
+
+/** Sủa ba tiếng, tiếng sau to hơn. */
+export function bark(r: Random) {
+  const out = buffer(0.95);
+  [0.02, 0.24, 0.46].forEach((at, i) => {
+    throat(out, [[at, 300], [at + 0.03, 560], [at + 0.08, 430], [at + 0.17, 210]], [620, 1150, 2500], 0.35, 1 + i * 0.25, r);
+    grit(out, 900, 0.8, 1.4 + i * 0.3, 0.008, 0.05, r, at);
+  });
+  return finish(out, 0.8, 2);
+}
+
+/** Quay gacha: lách cách lên dần, nổ sáng ở giây 0,95, rồi tua ngược vù vù ở giây 1,8. */
+export function gacha(r: Random) {
+  const out = buffer(3.3);
+  const add = (part: Float32Array, at: number, gain: number) => {
+    const from = Math.floor(at * RATE);
+    for (let i = 0; i < part.length && from + i < out.length; i++) out[from + i] += part[i] * gain;
+  };
+  for (let i = 0; i < 9; i++) {
+    const tick = buffer(0.12);
+    const f = 520 * 2 ** (i / 9);
+    ring(tick, [[f, 1, 0.03], [f * 2.7, 0.5, 0.015]], 0.001, r);
+    add(tick, 0.04 + i * 0.095, 0.4 + i * 0.05);
+  }
+  [784, 988, 1175, 1568, 1976].forEach((f, i) => {
+    const bell = buffer(0.9);
+    ring(bell, [[f, 1, 0.3], [f * 2, 0.5, 0.2], [f * 3.01, 0.2, 0.1]], 0.002, r);
+    add(bell, 0.95 + i * 0.065, 0.8);
+  });
+  // Cuốn băng tua ngược: tiếng rít trượt xuống, phập phồng nhanh.
+  let phase = 0;
+  const from = Math.floor(1.75 * RATE);
+  for (let i = from; i < out.length; i++) {
+    const t = (i - from) / (out.length - from);
+    phase += (2 * Math.PI * (1500 - 1150 * t + Math.sin(t * 90) * 160)) / RATE;
+    out[i] += (Math.sin(phase) + 0.4 * Math.sin(phase * 2)) * 0.34 * Math.sin(Math.PI * t) ** 0.6 * (0.65 + 0.35 * Math.sin(t * 160));
+  }
+  return finish(out, 0.55, 1.1);
+}
+
+/** Sương tràn ra: gió thổi phù rồi lắng dần. */
+export function mist(r: Random) {
+  const out = buffer(2.4);
+  grit(out, 420, 0.8, 1, 0.7, 0.55, r);
+  grit(out, 1500, 0.6, 0.6, 0.9, 0.4, r);
+  grit(out, 160, 1.2, 0.8, 0.5, 0.7, r);
+  return finish(out, 0.5, 1.1);
 }
 
 /** Vỗ tay: hàng trăm tiếng vỗ riêng lẻ chồng lên nhau, đông dần rồi thưa. */

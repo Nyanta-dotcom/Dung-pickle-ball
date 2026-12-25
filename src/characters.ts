@@ -192,6 +192,9 @@ const HANGING = new THREE.Quaternion().setFromRotationMatrix(
   new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -0.866, -0.5), new THREE.Vector3(0, -0.5, 0.866), new THREE.Vector3(-1, 0, 0)),
 );
 const OFFER_FACING = leftHand([0.45, 0.05, -1], [0, -1, 0]).premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI)); // ngửa lòng bàn tay nâng bóng
+const PHONE_FACING = leftHand([0.35, 0.9, -0.2], [-0.2, -0.3, -1]).premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI)); // cầm điện thoại trước mặt
+const SIGN_FACING = leftHand([0.15, 1, -0.05], [-1, 0, -0.35]).premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI)); // bàn tay dựng đứng trước ngực
+const PHONE_AT = new THREE.Vector3(-0.01, 0.05, -0.022);
 const RELAXED_FACING = RELAXED.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI));
 
 /** Lưới thưa dùng chung đỉnh với lưới gốc: các đỉnh nằm trong cùng một ô vuông cạnh cell gộp làm một, trừ khi khác chỗ trên ảnh màu. */
@@ -419,6 +422,15 @@ export async function createPerson(look: Look) {
   let crouch = 0.1;
   let offer = 0;
   const palm = new THREE.Vector3();
+  let posed = 0; // 0-1, tay trái đã đưa lên cầm điện thoại hay bắt ấn
+  // Điện thoại quay gacha, màn hình quay về phía mặt.
+  const phone = new THREE.Group();
+  phone.add(
+    new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.158, 0.009), new THREE.MeshStandardMaterial({ color: 0x2a63d8, roughness: 0.35, metalness: 0.3 })),
+    new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.148).rotateY(Math.PI).translate(0, 0, -0.0052), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 1.5, 2.2) })),
+    new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.004, 16).rotateX(Math.PI / 2).translate(0.022, 0.058, 0.006), new THREE.MeshBasicMaterial({ color: 0x0b1220 })),
+  );
+  phone.visible = false;
 
   /** Hai chân thay nhau bước tới chỗ hông sẽ tới; chân trụ đứng yên. turned: hông xoay bao nhiêu thì hai bàn chân xoay theo. */
   function walk(dt: number, wide: number, turned: number) {
@@ -490,11 +502,11 @@ export async function createPerson(look: Look) {
   }
   setLook(look);
 
-  root.add(body, paddle.group);
+  root.add(body, paddle.group, phone);
   return {
     root,
     setLook,
-    /** Phase 2 của trùm. k: 0 là chưa, 1 là đã đeo báu vật xong. */
+    /** Đeo Trò chơi ngàn năm. k: 0 là chưa, 1 là đã đeo xong. */
     setAwake(k: number) {
       if (k === awake) return;
       awake = k;
@@ -622,6 +634,16 @@ export async function createPerson(look: Look) {
         left.position.lerp(goal, held);
         const [upX, upZ] = happy ? [[0.1, -0.2], [0.5, 0], [2.7, 0], [2.9, 0]][mood] : [[2.4, 0], [0.4, 0.9], [2.8, 0]][mood];
         left.quaternion.slerp(free.setFromEuler(euler.set(upX, 0, upZ)), held);
+      }
+      posed += ((v.pose ? 1 : 0) - posed) * (1 - Math.exp(-dt * 11));
+      phone.visible = v.pose === 'phone' && posed > 0.5;
+      if (posed > 0.01) {
+        const tap = v.pose === 'phone' ? Math.sin(time * 14) * 0.006 : 0;
+        goal.set(pos.x + (v.pose === 'phone' ? 0.1 : 0.02), height * (v.pose === 'phone' ? 0.76 : 0.79) + tap, pos.z + 0.34);
+        left.position.lerp(goal, posed);
+        left.quaternion.slerp(v.pose === 'phone' ? PHONE_FACING : SIGN_FACING, posed);
+        phone.position.copy(left.position).add(PHONE_AT);
+        phone.quaternion.setFromEuler(euler.set(0.35, 0, 0));
       }
       pole.set(0.8, -0.7, -0.35);
       rig.hold('left', left, 0, pole, 1.25);

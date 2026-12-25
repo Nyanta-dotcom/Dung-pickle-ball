@@ -51,15 +51,9 @@ export const SLIDE = 0.4; // giây sau cú vô-lê mà chân vẫn không đư�
 export const POINT = { time: 2, walk: 0.6 }; // nghỉ giữa hai pha, và lúc bắt đầu đi về chỗ (từ đó bấm chuột để bỏ qua)
 export const WIN = { score: 11, lead: 2 };
 
-/** Trùm vào phase 2 khi một đội chạm từng này điểm; giây cho cảnh chuyển phase. */
-export const PHASE2 = { score: 6, time: 4 };
-
 export type Level = {
-  name: string; // mức khó
-  who: string;
-  short: string; // tên gọn, dùng khi đánh đôi
-  nick?: string; // biệt danh
-  style: string;
+  name: string;
+  about: string;
   reaction: number; // giây
   speed: number; // lần tốc độ chạy của người chơi
   error: number; // lần sai số của người chơi
@@ -74,17 +68,39 @@ export type Level = {
   eye: number; // mét, nhìn nhầm chỗ bóng rơi tối đa
   feet: number; // mét, đứng lấn về phía kitchen tối đa khi vô-lê
   patience: number; // số cú trong pha trước khi bắt đầu nôn nóng
-  phase2?: Partial<Level>; // các số đổi khi vào phase 2
 };
-/** Năm nhân vật, ai cũng chọn được. Khi máy điều khiển thì họ chỉ khác nhau ở đây: Phú đánh bừa, Lộc đứng cuối sân đỡ dai và hay lốp, Six Cau lên lưới chờ đập, ThinCao là trùm có hai phase. */
+/** Sức của máy. Nhân vật nào cũng như nhau, chỉ độ khó mới làm máy đánh hay hơn hay dở hơn. */
 export const LEVELS: Level[] = [
-  { name: 'Dễ', who: 'Phú Bình Định', short: 'Phú', style: 'gáy to, đánh gà', reaction: 0.34, speed: 0.74, error: 3.2, timing: 0.28, dink: 0.3, lob: 0.08, net: 0.5, power: 0.3, serve: 0.25, place: 0.15, read: 0.1, eye: 0.45, feet: 0.35, patience: 6 },
-  { name: 'Vừa', who: 'Lộc Vua Gacha', short: 'Lộc', style: 'gacha đến chết', reaction: 0.26, speed: 1, error: 2.1, timing: 0.18, dink: 0.35, lob: 0.3, net: 0.25, power: 0.4, serve: 0.45, place: 0.4, read: 0.9, eye: 0.25, feet: 0.2, patience: 10 },
-  { name: 'Khó', who: 'Six Cau', short: 'Six Cau', nick: 'trùm thịt chó', style: 'tâm theo thánh, mồm theo chó', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.65, lob: 0.06, net: 1, power: 0.6, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 8 },
-  {
-    name: 'Trùm', who: 'ThinCao', short: 'ThinCao', nick: 'ThinOSU', style: 'tôi cằm nhọn 1 mình', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.55, lob: 0.12, net: 0.9, power: 0.55, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 9,
-    phase2: { reaction: 0.16, speed: 1.08, error: 1.35, timing: 0.1, net: 1, power: 0.75, serve: 0.8, place: 0.9, read: 1, eye: 0.04, feet: 0.03 },
-  },
-  { name: 'Dễ', who: 'Tân Binh', short: 'Tân Binh', style: 'mới cầm vợt, đánh đều tay', reaction: 0.32, speed: 0.85, error: 2.8, timing: 0.25, dink: 0.5, lob: 0.12, net: 0.4, power: 0.35, serve: 0.3, place: 0.2, read: 0.3, eye: 0.35, feet: 0.3, patience: 8 },
+  { name: 'Dễ', about: 'Máy chạy chậm và hay đánh hỏng.', reaction: 0.34, speed: 0.74, error: 3.2, timing: 0.28, dink: 0.35, lob: 0.1, net: 0.5, power: 0.3, serve: 0.25, place: 0.15, read: 0.1, eye: 0.45, feet: 0.35, patience: 6 },
+  { name: 'Vừa', about: 'Máy đỡ dai, thỉnh thoảng mới nhắm chỗ trống.', reaction: 0.26, speed: 1, error: 2.1, timing: 0.18, dink: 0.4, lob: 0.2, net: 0.5, power: 0.4, serve: 0.45, place: 0.4, read: 0.9, eye: 0.25, feet: 0.2, patience: 10 },
+  { name: 'Khó', about: 'Máy phản xạ nhanh, lên lưới chờ đập và luôn tìm chỗ trống.', reaction: 0.19, speed: 1, error: 1.6, timing: 0.14, dink: 0.6, lob: 0.1, net: 0.95, power: 0.6, serve: 0.65, place: 0.75, read: 0.9, eye: 0.08, feet: 0.06, patience: 8 },
 ];
-export const ME = LEVELS.length - 1; // nhân vật mặc định của người chơi
+
+export type Skill = 'gacha' | 'domain' | 'puzzle' | 'fog' | 'bark';
+/**
+ * cool: giây hồi chiêu, càng mạnh thì càng lâu, chỉnh theo kết quả cho máy đấu máy.
+ * scene: giây của cảnh ra chiêu, lúc đó cả sân đứng yên. close: máy quay ở gần người ra chiêu tới giây này, phần còn lại để người chơi nhìn lại sân. last: tác dụng bao nhiêu giây, chỉ tính lúc bóng đang đánh; riêng Trò chơi ngàn năm hết giờ giữa pha thì giữ tới hết pha.
+ */
+export const SKILLS: Record<Skill, { name: string; about: string; when: string; cool: number; scene: number; close: number; last: number }> = {
+  gacha: { name: 'Gacha ra Rimuru', about: 'Quay gacha trên điện thoại, dính Rimuru và quay ngược thời gian về đầu pha. Vừa mất điểm thì điểm đó được trả lại.', when: 'Dùng khi bóng đang đánh hoặc khi vừa mất điểm', cool: 90, scene: 3.4, close: 1.7, last: 0 },
+  domain: { name: 'Bành trướng lãnh địa', about: 'Kéo một đối thủ sang thế giới khác đấu tay đôi trong một pha. Trong đó họ chạy chậm và đánh kém chính xác.', when: 'Lãnh địa mở ở đầu pha tới', cool: 55, scene: 2.6, close: 1.85, last: 0 },
+  puzzle: { name: 'Trò chơi ngàn năm', about: 'Đeo Trò chơi ngàn năm: chạy nhanh hơn và đánh chuẩn hơn nhiều, ít nhất tới hết pha.', when: '', cool: 60, scene: 2, close: 1.5, last: 10 },
+  fog: { name: 'Sương mù', about: 'Sương mù phủ kín lưới. Đối thủ không thấy bóng cho tới khi bóng bay ra khỏi sương.', when: '', cool: 72, scene: 1.8, close: 1.1, last: 8 },
+  bark: { name: 'Mồm theo chó', about: 'Sủa một tràng làm cả đội bên kia giật mình, đứng khựng lại.', when: 'Dùng khi bóng đang đánh', cool: 40, scene: 1.3, close: 0.8, last: 0.6 },
+};
+/** Mỗi lần dùng skill thì nhân với sức chạy và sai số của người đó. */
+export const BUFF = { speed: 1.35, error: 0.12 };
+export const NERF = { speed: 0.68, error: 1.9 };
+/** Tường sương ở lưới: dày tới đâu mỗi bên, cao bao nhiêu mét. */
+export const FOG = { deep: 1.5, high: 3.3 };
+
+/** Năm nhân vật chỉ khác nhau vẻ ngoài và skill. */
+export type Person = { who: string; short: string; nick?: string; style: string; skill: Skill };
+export const CAST: Person[] = [
+  { who: 'Phú Bình Định', short: 'Phú', style: 'gáy to, đánh gà', skill: 'domain' },
+  { who: 'Lộc Vua Gacha', short: 'Lộc', style: 'gacha đến chết', skill: 'gacha' },
+  { who: 'Six Cau', short: 'Six Cau', nick: 'trùm thịt chó', style: 'tâm theo thánh, mồm theo chó', skill: 'bark' },
+  { who: 'ThinCao', short: 'ThinCao', nick: 'ThinOSU', style: 'tôi cằm nhọn 1 mình', skill: 'fog' },
+  { who: 'dungGay', short: 'dungGay', style: 'chủ nhân Trò chơi ngàn năm', skill: 'puzzle' },
+];
+export const ME = CAST.length - 1; // nhân vật mặc định của người chơi

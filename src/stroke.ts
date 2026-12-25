@@ -25,6 +25,7 @@ export type View = {
   happy: boolean;
   calm: boolean; // đứng thoải mái, vác vợt trên vai, ở trang chủ
   mood: number; // chọn kiểu ăn mừng hay thất vọng, đổi sau mỗi pha
+  pose: 'phone' | 'sign' | null; // tay trái đang cầm điện thoại, hay đang bắt ấn trước ngực
 };
 
 const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);

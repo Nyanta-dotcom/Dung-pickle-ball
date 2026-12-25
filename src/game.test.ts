@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { makeAi, stepAi } from './ai.ts';
-import { ARMED, BALL_R, C, CHARGE, COURT, LEVELS, ME, PHASE2, POINT, STEP, type Level } from './constants.ts';
-import { netTop, solveShot, stepBall, type Ball, type GameEvent, type Kind, type Point, type Vec } from './physics.ts';
-import { makeIntent, planShot, stepPlayer, type Intent } from './player.ts';
+import { ARMED, BALL_R, C, CAST, CHARGE, COURT, FOG, LEVELS, ME, POINT, SKILLS, STEP, type Level } from './constants.ts';
+import { netTop, solveShot, stepBall, teamOf, type Ball, type GameEvent, type Kind, type Point, type Vec } from './physics.ts';
+import { blind, makeIntent, planShot, runSpeed, stepPlayer, type Intent } from './player.ts';
 import { createGovernor, LEVELS as QUALITY } from './quality.ts';
 import { matchPoint, newGame, startMatch, think, tick, type Game } from './rules.ts';
 
@@ -142,7 +142,7 @@ test('chạy có đà: buông phím thì trượt thêm một đoạn, và khôn
 /** Trận đang giữa pha, máy vừa đánh, bóng bay từ `from` tới `to`, người chơi đứng ở (0, z). */
 function rally(from: Vec, to: Point, time: number, z: number, hits = 5) {
   const g = newGame(3);
-  startMatch(g, 0);
+  startMatch(g, [ME, 0]);
   const w = g.world;
   g.state = 'rally';
   Object.assign(w, { live: true, hits, lastHit: 1, taker: 0, bounces: 0 });
@@ -166,7 +166,7 @@ function finish(g: Game, script: (n: number, i: Intent) => void = () => {}) {
 /** Giao bóng tới đúng chỗ này, không sai số, không ai đánh trả. */
 function serveTo(x: number, z: number, time = 1.1) {
   const g = newGame(1);
-  startMatch(g, 0);
+  startMatch(g, [ME, 0]);
   const w = g.world;
   g.state = 'rally';
   Object.assign(w, { live: true, hits: 1, lastHit: 0, bounces: 0 });
@@ -189,7 +189,7 @@ test('giao chạm lưới rồi vào đúng ô thì chơi tiếp', () => {
   // Dò một cú giao sượt mép lưới mà vẫn rơi vào ô.
   for (let vy = 2; vy < 6; vy += 0.02) {
     const g = newGame(1);
-    startMatch(g, 0);
+    startMatch(g, [ME, 0]);
     g.state = 'rally';
     Object.assign(g.world, { live: true, hits: 1, lastHit: 0 });
     Object.assign(g.world.ball.vel, { x: -4, y: vy, z: -20 });
@@ -204,7 +204,7 @@ test('giao chạm lưới rồi vào đúng ô thì chơi tiếp', () => {
 test('nhấn để giao; bóng vào ô chéo; điểm lẻ thì giao từ bên trái', () => {
   for (const mine of [0, 1]) {
     const g = newGame(4);
-    startMatch(g, 0);
+    startMatch(g, [ME, 0]);
     g.score = [mine - 1, 0];
     if (mine) {
       g.state = 'rally';
@@ -277,7 +277,7 @@ test('chạm vạch là trong, nảy hai lần thì mất điểm', () => {
 test('thắng khi đủ 11 điểm và hơn 2', () => {
   const next = (score: [number, number]) => {
     const g = newGame(1);
-    startMatch(g, 0);
+    startMatch(g, [ME, 0]);
     Object.assign(g, { state: 'point', score, loser: score[0] > score[1] ? 1 : 0 });
     while (g.state === 'point') tick(g, makeIntent(0), idle);
     return g.state;
@@ -291,7 +291,7 @@ test('thắng khi đủ 11 điểm và hơn 2', () => {
 test('giao bóng: nhấn ngay khi vừa vào pha vẫn được tính, giữ thì mạnh hơn nhấn', () => {
   const serve = (seconds: number) => {
     const g = newGame(3);
-    startMatch(g, 0);
+    startMatch(g, [ME, 0]);
     const press = makeIntent(0);
     for (let n = 0; n < 480; n++) {
       press.hold = n * STEP < seconds;
@@ -304,7 +304,7 @@ test('giao bóng: nhấn ngay khi vừa vào pha vẫn được tính, giữ th�
 
 test('hết pha: bấm thì bỏ qua thời gian chờ, và lần bấm đó không giao luôn quả sau', () => {
   const g = newGame(1);
-  startMatch(g, 0);
+  startMatch(g, [ME, 0]);
   Object.assign(g, { state: 'point', loser: 1, reason: 'missed', fresh: false });
   g.world.hits = 9;
   const press = makeIntent(0);
@@ -344,11 +344,12 @@ test('chất lượng hình: chậm thì hạ, mượt lâu thì nâng lại, n�
 /** Máy đấu máy, bên 0 dùng `mine`, bên 1 dùng mức `level`. */
 function duel(seed: number, level: number, mine: Level, matches: number) {
   const g = newGame(seed);
+  Object.assign(g, { level: LEVELS[level], skills: false });
   const me = makeAi(0);
   const out = { won: 0, rallies: 0, hits: 0, longest: 0, trace: 0, by: {} as Record<string, number>, why: {} as Record<string, number> };
   let kinds: string[] = [];
   for (let m = 0; m < matches; m++) {
-    startMatch(g, level);
+    startMatch(g, [ME, 0]);
     for (let n = 0; g.state !== 'win' && g.state !== 'lose'; n++) {
       if (n > 3600 / STEP) throw new Error('trận không kết thúc');
       const { state } = g;
@@ -385,7 +386,7 @@ test('máy đấu máy: trận nào cũng kết thúc, cùng seed ra cùng kết
 });
 
 /** Người chơi giả, tay chắc, ba lối chơi khác nhau. */
-const human = { name: '', who: '', short: '', style: '', reaction: 0.22, speed: 1, error: 1, timing: 0.1, place: 0.6, lob: 0.12, net: 1, serve: 0.4, read: 0, eye: 0, feet: 0 };
+const human = { name: '', about: '', reaction: 0.22, speed: 1, error: 1, timing: 0.1, place: 0.6, lob: 0.12, net: 1, serve: 0.4, read: 0, eye: 0, feet: 0 };
 const PATIENT = { ...human, dink: 1, power: 0.5, patience: 40 };
 const DRIVER = { ...human, dink: -0.4, power: 0.9, patience: 0 };
 
@@ -401,10 +402,11 @@ test('mức khó hơn thắng rõ rệt, dink kiên nhẫn và đánh mạnh đ�
 
 test('lúc nào cũng đánh hết lực thì thua mức Khó', () => {
   const g = newGame(9);
+  Object.assign(g, { level: LEVELS[2], skills: false });
   const me = makeAi(0);
   let won = 0;
   let points = 0;
-  startMatch(g, 2);
+  startMatch(g, [ME, 0]);
   for (let n = 0; n < 1200 / STEP; n++) {
     const { state } = g;
     const i = stepAi(me, g.world, 0, DRIVER);
@@ -414,7 +416,7 @@ test('lúc nào cũng đánh hết lực thì thua mức Khó', () => {
       points++;
       won += g.loser;
     }
-    if (g.state === 'win' || g.state === 'lose') startMatch(g, 2);
+    if (g.state === 'win' || g.state === 'lose') startMatch(g, [ME, 0]);
   }
   expect(won / points).toBeLessThan(0.4);
 }, 30000);
@@ -422,14 +424,14 @@ test('lúc nào cũng đánh hết lực thì thua mức Khó', () => {
 /** Trận đánh đôi, cả bốn người do máy điều khiển, chạy tới khi `stop` trả về true. */
 function pairs(seed: number, cast: [number, number, number, number], stop: (g: Game, events: GameEvent[]) => unknown) {
   const g = newGame(seed);
-  startMatch(g, cast[1], cast[2], cast[3], cast[0]);
+  startMatch(g, cast);
   for (let n = 0; !stop(g, tick(g, think(g, 0))); n++) if (n > 3600 / STEP) throw new Error('trận không kết thúc');
   return g;
 }
 
 test('đánh đôi: ai giao, ai nhận, đứng đâu, theo điểm của đội giao', () => {
   const g = newGame(1);
-  startMatch(g, 0, 1, 2);
+  startMatch(g, [ME, 0, 1, 2]);
   const w = g.world;
   const next = (loser: 0 | 1) => {
     g.score[1 - loser]++;
@@ -466,18 +468,180 @@ test('đánh đôi: cú giao chỉ người nhận giao được đỡ, các cú
 });
 let receiver = 0;
 
-test('trùm vào phase 2 một lần, ngay khi một đội được 6 điểm, và mạnh lên', () => {
-  let times = 0;
-  let before = '';
-  const g = pairs(5, [ME, 1, 2, 3], (g) => {
-    if (g.state === 'awaken' && before !== 'awaken') {
-      times++;
-      expect(Math.max(...g.score)).toBe(PHASE2.score);
-    }
-    before = g.state;
+// --- Skill ---
+const [PHU, LOC, SIX, THIN, DUNG] = CAST.keys();
+/** Trận mà ai cũng đã hồi chiêu xong. */
+function ready(cast: number[], state: Game['state'] = 'serve') {
+  const g = newGame(4);
+  startMatch(g, cast);
+  Object.assign(g, { cool: cast.map(() => 0), state });
+  return g;
+}
+/** Người i bấm skill một nhịp, rồi chờ hết cảnh ra chiêu. Người khác đứng yên. */
+function call(g: Game, i: number, aimX = 0) {
+  const wishes = g.cast.map((_, k) => makeIntent(teamOf(k)));
+  Object.assign(wishes[i], { skill: true, aim: { x: aimX, z: 0 } });
+  tick(g, wishes[0], wishes.slice(1));
+  wishes[i].skill = false;
+  const cast = g.state === 'skill';
+  while (g.state === 'skill') tick(g, wishes[0], wishes.slice(1));
+  tick(g, wishes[0], wishes.slice(1)); // buông phím
+  return cast;
+}
+/** Người thứ nhất của đội này vừa để mất điểm. */
+const concede = (g: Game, loser: 0 | 1) => {
+  g.score[1 - loser]++;
+  Object.assign(g, { state: 'point', loser, timer: 0.7 });
+  g.world.live = false;
+};
+
+/** Chờ hết giờ nghỉ sau pha bóng. */
+const settle = (g: Game) => {
+  while (g.state === 'point') tick(g, makeIntent(0));
+};
+
+test('ai cũng cùng chỉ số, mỗi nhân vật một skill riêng; skill phải hồi xong mới dùng lại được', () => {
+  expect(new Set(CAST.map((c) => c.skill)).size).toBe(CAST.length);
+  const g = newGame(1);
+  startMatch(g, [DUNG, THIN]);
+  expect(call(g, 0)).toBe(false); // đầu trận còn đang hồi
+  g.cool[0] = 0;
+  expect(call(g, 0)).toBe(true);
+  expect(g.cool[0]).toBeCloseTo(SKILLS.puzzle.cool, 0);
+  expect(call(g, 0)).toBe(false);
+  // Cầm bóng không giao thì chỉ hồi thêm được vài giây.
+  for (let n = 0; n < 20 / STEP; n++) tick(g, makeIntent(0), idle);
+  expect(g.cool[0]).toBeGreaterThan(SKILLS.puzzle.cool - 4);
+});
+
+test('tắt skill thì không ai ra chiêu được', () => {
+  const g = ready([DUNG, THIN]);
+  g.skills = false;
+  expect(call(g, 0)).toBe(false);
+  g.skills = true;
+  expect(call(g, 0)).toBe(true);
+});
+
+test('Trò chơi ngàn năm: chạy nhanh hơn, chỉ hao khi bóng đang đánh, hết giờ giữa pha thì giữ tới hết pha', () => {
+  const g = ready([DUNG, THIN]);
+  const p = g.world.players[0];
+  const before = runSpeed(p);
+  call(g, 0);
+  expect(runSpeed(p)).toBeGreaterThan(before);
+  for (let n = 0; n < 5 / STEP; n++) tick(g, makeIntent(0), idle);
+  expect(p.buff).toBe(SKILLS.puzzle.last);
+  for (let n = 0; n < (SKILLS.puzzle.last + 0.1) / STEP; n++) {
+    g.state = 'rally';
+    tick(g, makeIntent(0), idle);
+  }
+  g.state = 'rally';
+  tick(g, makeIntent(0), idle);
+  expect(runSpeed(p)).toBeGreaterThan(before);
+  concede(g, 1);
+  tick(g, makeIntent(0), idle);
+  expect(runSpeed(p)).toBe(before);
+});
+
+test('sương mù: bên kia không thấy bóng cho tới khi bóng ra khỏi sương, bên thả sương vẫn thấy', () => {
+  const g = ready([THIN, DUNG]);
+  call(g, 0);
+  const see = (z: number, y = 1) => {
+    Object.assign(g.world.ball.pos, { y, z });
+    return [!blind(g.world, 0), !blind(g.world, 1)];
+  };
+  expect(see(3)).toEqual([true, false]);
+  expect(see(0)).toEqual([true, false]);
+  expect(see(-FOG.deep - 0.1)).toEqual([true, true]);
+  expect(see(1, FOG.high + 0.1)).toEqual([true, true]); // lốp bổng qua đầu sương thì vẫn thấy
+});
+
+test('sủa: cả đội bên kia khựng lại, mất cú đang chuẩn bị; chỉ dùng được khi bóng đang đánh', () => {
+  const g = ready([SIX, DUNG, PHU, LOC]);
+  expect(call(g, 0)).toBe(false);
+  g.state = 'rally';
+  g.world.players[1].held = 0.5;
+  expect(call(g, 0)).toBe(true);
+  const [me, a, mate, b] = g.world.players;
+  expect([me.stun, mate.stun]).toEqual([0, 0]);
+  const run = makeIntent(1);
+  Object.assign(run, { hold: true, move: { x: 1, z: 0 } });
+  const { x } = a.pos;
+  stepPlayer(g.world, 1, run, []);
+  expect(a).toMatchObject({ held: 0, shot: null, pos: { x } });
+  for (let n = 0; n < (SKILLS.bark.last + 0.2) / STEP; n++) for (const i of [1, 3]) stepPlayer(g.world, i, run, []);
+  expect(a.pos.x).toBeGreaterThan(x);
+  expect(b.stun).toBeLessThanOrEqual(0);
+});
+
+test('gacha: vừa mất điểm thì được trả lại điểm và đánh lại pha đó, đang đánh thì về đầu pha', () => {
+  const g = ready([LOC, DUNG]);
+  Object.assign(g, { score: [3, 5], loser: 0 });
+  concede(g, 1); // 4-5, đội mình vừa thắng thì không quay ngược được
+  expect(call(g, 0)).toBe(false);
+  settle(g);
+  const { server } = g.world;
+  concede(g, 0); // 4-6
+  expect(call(g, 0)).toBe(true);
+  expect(g).toMatchObject({ state: 'serve', score: [4, 5] });
+  expect(g.world.server).toBe(server);
+  // Lỡ sang đầu pha sau thì vẫn còn kịp.
+  concede(g, 0);
+  settle(g);
+  expect(g).toMatchObject({ state: 'serve', score: [4, 6] });
+  g.cool[0] = 0;
+  expect(call(g, 0)).toBe(true);
+  expect(g).toMatchObject({ state: 'serve', score: [4, 5] });
+  expect(g.world.server).toBe(server);
+  Object.assign(g, { state: 'rally' });
+  g.world.hits = 4;
+  g.cool[0] = 0;
+  expect(call(g, 0)).toBe(true);
+  expect(g).toMatchObject({ state: 'serve', score: [4, 5] });
+  expect(g.world.hits).toBe(0);
+});
+
+test('gacha trong trận đôi: đánh lại đúng người giao, đúng ô', () => {
+  const g = ready([LOC, DUNG, PHU, SIX]);
+  for (const loser of [1, 1, 0, 1] as const) {
+    concede(g, loser);
+    settle(g);
+  }
+  const { server, taker, box } = g.world;
+  const { right, score } = structuredClone({ right: g.right, score: g.score });
+  concede(g, 0);
+  g.cool[0] = 0;
+  expect(call(g, 0)).toBe(true);
+  expect(g).toMatchObject({ right, score, world: { server, taker, box } });
+});
+
+test('lãnh địa: bấm sớm thì chờ đầu pha, bắt đúng người đang ngắm, hai người kia ra ngoài, hết một pha thì tan', () => {
+  const g = ready([PHU, DUNG, SIX, THIN]);
+  g.cool = [0, 99, 99, 99];
+  g.state = 'rally';
+  expect(call(g, 0)).toBe(false); // đã bấm nhưng phải chờ
+  concede(g, 1);
+  const aim = { ...makeIntent(0), aim: { x: 0, z: -4 } };
+  while (!g.act) {
+    aim.aim.x = g.world.players[3].pos.x;
+    tick(g, aim, [1, 2, 3].map(() => makeIntent(0)));
+  }
+  while (g.act) tick(g, makeIntent(0));
+  const w = g.world;
+  expect(w.duel).toEqual({ pair: [0, 3], foe: 3 });
+  expect([w.server, w.taker]).toEqual([0, 3]);
+  expect(w.players.map((p) => p.nerf)).toEqual([false, false, false, true]);
+  const hitters = new Set<number>();
+  while (w.duel) for (const e of tick(g, think(g, 0))) if (e.type === 'hit') hitters.add(e.by);
+  expect([...hitters].every((i) => i === 0 || i === 3)).toBe(true);
+  expect(w.players.some((p) => p.nerf)).toBe(false);
+  expect(g.score[0] + g.score[1]).toBe(2);
+});
+
+test('trận đôi có đủ skill vẫn kết thúc, ai cũng ra chiêu', () => {
+  const casts = new Set<number>();
+  pairs(3, [PHU, LOC, SIX, THIN], (g) => {
+    if (g.act) casts.add(g.act.by);
     return g.state === 'win' || g.state === 'lose';
   });
-  expect(times).toBe(1);
-  expect(g.awake).toBe(3);
-  expect(g.levels[3].reaction).toBeLessThan(LEVELS[3].reaction);
+  expect(casts.size).toBe(4);
 });

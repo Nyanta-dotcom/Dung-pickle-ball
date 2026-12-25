@@ -1,7 +1,7 @@
-import { LEVELS, ME, STEP } from './constants.ts';
-import { clamp, lerp, type GameEvent, type Point, type Vec } from './physics.ts';
-import { makeIntent, type Intent } from './player.ts';
-import { think, tick, type Game } from './rules.ts';
+import { CAST, STEP } from './constants.ts';
+import { clamp, lerp, type GameEvent, type Point, type Side, type Vec } from './physics.ts';
+import { makeIntent, type Duel, type Intent } from './player.ts';
+import { think, tick, type Game, type Round } from './rules.ts';
 
 /**
  * Chơi qua mạng. Máy của chủ phòng chạy trận thật; khách gửi ý định, nhận lại trạng thái rồi chạy tiếp cùng bộ luật
@@ -9,7 +9,7 @@ import { think, tick, type Game } from './rules.ts';
  * Bóng và người khác thì vẽ trễ đúng bằng độ trễ mạng, nên cú đánh của họ tới nơi trước khi bóng được vẽ tới tay họ (xem createGuest).
  * Ai cũng thấy mình là người 0: chỗ i của chủ phòng là chỗ i ^ seat của khách ngồi ở seat.
  */
-const SHARED = ['state', 'timer', 'clock', 'world', 'cast', 'right', 'awake', 'score', 'toss', 'force', 'stats', 'slide', 'loser', 'by', 'reason'] as const;
+const SHARED = ['state', 'timer', 'clock', 'world', 'cast', 'right', 'score', 'toss', 'force', 'stats', 'slide', 'loser', 'by', 'reason', 'skills', 'cool', 'called', 'armed', 'act', 'now', 'was'] as const;
 type Shared = Pick<Game, (typeof SHARED)[number]>;
 /** ack: chủ phòng đã dùng tới bước thứ mấy của khách. */
 export type Snapshot = Shared & { wishes: Intent[]; paused: boolean; ack: number };
@@ -23,6 +23,9 @@ export function seenFrom<T extends Shared & { wishes: Intent[] }>(s: T, seat: nu
   const turn = <P extends Point | Vec>(p: P): P => ({ ...p, x: p.x * flip, z: p.z * flip });
   const seats = <A>(list: A[]) => list.map((_, i) => list[i ^ seat]);
   const sides = <A>([a, b]: [A, A]): [A, A] => (across ? [b, a] : [a, b]);
+  const duel = (d: Duel | null) => d && { pair: sides(d.pair).map((i) => i ^ seat) as Duel['pair'], foe: d.foe ^ seat };
+  const right = (r: Game['right']) => sides(r).map((i) => i ^ seat) as Game['right'];
+  const round = (r: Round | null) => r && { score: sides(r.score), loser: (r.loser ^ across) as Side, server: r.server ^ seat, right: right(r.right), duel: duel(r.duel) };
   const { world: w } = s;
   return {
     ...s,
@@ -31,11 +34,12 @@ export function seenFrom<T extends Shared & { wishes: Intent[] }>(s: T, seat: nu
       ...w,
       ball: { pos: turn(w.ball.pos), vel: turn(w.ball.vel) },
       players: seats(w.players).map((p) => ({ ...p, pos: turn(p.pos), vel: turn(p.vel) })),
-      lastHit: w.lastHit ^ across, hitter: w.hitter ^ seat, taker: w.taker ^ seat, server: w.server ^ seat, box: w.box * flip,
+      lastHit: w.lastHit ^ across, hitter: w.hitter ^ seat, taker: w.taker ^ seat, server: w.server ^ seat, box: w.box * flip, fog: sides(w.fog), duel: duel(w.duel),
     },
     cast: seats(s.cast), stats: seats(s.stats), slide: seats(s.slide),
-    right: sides(s.right).map((i) => i ^ seat), score: sides(s.score),
-    awake: s.awake < 0 ? -1 : s.awake ^ seat, loser: s.loser ^ across, by: s.by ^ seat,
+    cool: seats(s.cool), called: seats(s.called), armed: seats(s.armed), now: round(s.now), was: round(s.was),
+    act: s.act && { ...s.act, by: s.act.by ^ seat, foe: s.act.foe ^ seat },
+    right: right(s.right), score: sides(s.score), loser: s.loser ^ across, by: s.by ^ seat,
     wishes: seats(s.wishes).map((i) => turnWish(i, seat)),
   } as T;
 }
@@ -51,8 +55,10 @@ const point = (p: Partial<Point> | undefined, most: number): Point => ({ x: numb
 export const cleanSpans = (list: unknown): Span[] =>
   (Array.isArray(list) ? list.slice(0, 60) : []).map((s: Partial<Span>) => ({
     from: number(s?.from, 1e9), n: Math.round(clamp(Number(s?.n) || 1, 1, 240)),
-    wish: { move: point(s?.wish?.move, 1), aim: point(s?.wish?.aim, 8), hold: s?.wish?.hold === true, lob: s?.wish?.lob === true },
+    wish: { move: point(s?.wish?.move, 1), aim: point(s?.wish?.aim, 8), hold: s?.wish?.hold === true, lob: s?.wish?.lob === true, skill: s?.wish?.skill === true },
   }));
+
+const sameButtons = (a: Intent, b: Intent) => a.hold === b.hold && a.lob === b.lob && a.skill === b.skill;
 
 // Ý định của khách tới không đều nên chủ phòng luôn giữ một ít để dành. Mạng khựng một lần, hay máy chủ phòng chạy chậm hơn, thì
 // phần để dành phình ra và cộng thẳng vào độ trễ của khách, nên phần thừa phải đọc nhanh dần cho hết.
@@ -75,10 +81,10 @@ export function createRemote(seat: number) {
     done = ++span.from;
     if (--span.n === 0) queue.shift();
   };
-  /** Đọc thêm một bước. Dừng ở chỗ nút chuột vừa đổi, kẻo mất một lần bấm. */
+  /** Đọc thêm một bước. Dừng ở chỗ nút bấm vừa đổi, kẻo mất một lần bấm. */
   const skip = () => {
     const span = queue[0];
-    if (!span || span.wish.hold !== wish.hold || span.wish.lob !== wish.lob) return false;
+    if (!span || !sameButtons(span.wish, wish)) return false;
     next();
     return true;
   };
@@ -117,7 +123,7 @@ export function snapshot(g: Game, wishes: Intent[], paused: boolean, remote: Rem
   return seenFrom({ ...shared, wishes, paused, ack: remote.done }, remote.seat);
 }
 
-const same = (a: Intent, b: Intent) => a.hold === b.hold && a.lob === b.lob && a.move.x === b.move.x && a.move.z === b.move.z && a.aim.x === b.aim.x && a.aim.z === b.aim.z;
+const same = (a: Intent, b: Intent) => sameButtons(a, b) && a.move.x === b.move.x && a.move.z === b.move.z && a.aim.x === b.aim.x && a.aim.z === b.aim.z;
 
 /** Một bước đã chạy trên máy khách: trận lúc đó và những gì vừa xảy ra. */
 type Frame = { game: Game; events: GameEvent[] };
@@ -231,30 +237,17 @@ export function createGuest(g: Game) {
 /** Một chỗ trong phòng. owner: ai đang giữ chỗ, rỗng là máy. */
 export type Seat = { who: number; owner: string };
 export const HOST = 'host';
-/** Mọi nhân vật, nhân vật mặc định đứng đầu. */
-export const ROSTER = [ME, ...LEVELS.keys()].slice(0, LEVELS.length);
-
-/** Không ai trùng nhân vật: người vào sau, rồi tới máy, lấy nhân vật còn trống. */
-function dealt(seats: Seat[]): Seat[] {
-  const used = new Set<number>();
-  const pick = (want: number) => {
-    const who = used.has(want) || !LEVELS[want] ? ROSTER.find((c) => !used.has(c))! : want;
-    used.add(who);
-    return who;
-  };
-  const out = seats.map((s) => ({ ...s }));
-  for (const s of out) if (s.owner === HOST) s.who = pick(s.who);
-  for (const s of out) if (s.owner && s.owner !== HOST) s.who = pick(s.who);
-  for (const s of out) if (!s.owner) s.who = pick(s.who);
-  return out;
-}
-export const openRoom = (pair: boolean, who: number) => dealt((pair ? [who, 0, 1, 2] : [who, 0]).map((w, i) => ({ who: w, owner: i ? '' : HOST })));
+/** Chọn trùng nhân vật cũng được. Chỗ của máy thì xếp sẵn các nhân vật khác. */
+export const openRoom = (pair: boolean, who: number): Seat[] =>
+  Array.from({ length: pair ? 4 : 2 }, (_, i) => ({ who: (who + i) % CAST.length, owner: i ? '' : HOST }));
 /** null: phòng đã đủ người. */
 export function join(seats: Seat[], owner: string, who: number) {
   const free = seats.findIndex((s) => !s.owner);
-  return free < 0 ? null : dealt(seats.map((s, i) => (i === free ? { who, owner } : s)));
+  return free < 0 ? null : change(seats.map((s, i) => (i === free ? { ...s, owner } : s)), owner, who);
 }
-export const leave = (seats: Seat[], owner: string) => dealt(seats.map((s) => (s.owner === owner ? { ...s, owner: '' } : s)));
+export const leave = (seats: Seat[], owner: string) => seats.map((s) => (s.owner === owner ? { ...s, owner: '' } : s));
+/** Đổi nhân vật của mình. */
+export const change = (seats: Seat[], owner: string, who: number) => seats.map((s) => (s.owner === owner && CAST[who] ? { ...s, who } : s));
 /** Đổi sang một chỗ đang do máy giữ. */
 export function sit(seats: Seat[], owner: string, to: number) {
   const from = seats.findIndex((s) => s.owner === owner);

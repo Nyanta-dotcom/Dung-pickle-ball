@@ -17,7 +17,8 @@ Game pickleball 1v1 và 2v2, đấu với máy hoặc với bạn bè qua ID ph�
 - [Luật](#luật)
 - [Các cú đánh](#các-cú-đánh)
 - [Vì sao bóng bay lệch](#vì-sao-bóng-bay-lệch)
-- [Năm nhân vật](#năm-nhân-vật)
+- [Năm nhân vật và skill](#năm-nhân-vật-và-skill)
+- [Độ khó của máy](#độ-khó-của-máy)
 - [Mẹo để thắng](#mẹo-để-thắng)
 - [Cài đặt và xử lý trục trặc](#cài-đặt-và-xử-lý-trục-trặc)
 
@@ -36,12 +37,13 @@ Game pickleball 1v1 và 2v2, đấu với máy hoặc với bạn bè qua ID ph�
 
 ## Bắt đầu nhanh
 
-1. Mở link, bấm **Đấu 1v1**, **Đấu với máy**, chọn nhân vật của bạn rồi chọn đối thủ. Người mới nên đấu với **Phú Bình Định (Dễ)**.
+1. Mở link, bấm **Đấu 1v1**, **Đấu với máy**, chọn nhân vật của bạn, chọn đối thủ rồi chọn độ khó. Người mới nên chọn **Dễ**.
 2. Bạn giao trước. Nhấn chuột trái một cái để giao an toàn.
 3. Chạy bằng **WASD** tới vòng vàng, là chỗ bóng sắp nảy.
 4. Rê chuột để chọn chỗ bóng rơi bên sân đối thủ.
 5. Nhấn chuột ngay trước khi bóng tới tay. Nhân vật tự vung vợt khi bóng ngang tầm.
-6. Ai được 11 điểm trước và hơn đối thủ ít nhất 2 điểm thì thắng.
+6. Khi ô skill bên trái màn hình sáng vàng, bấm **E** để ra chiêu.
+7. Ai được 11 điểm trước và hơn đối thủ ít nhất 2 điểm thì thắng.
 
 Năm pha đầu có chữ hướng dẫn ngay trên màn hình.
 
@@ -52,7 +54,7 @@ Năm pha đầu có chữ hướng dẫn ngay trên màn hình.
 | **1v1** | Bạn đấu với một nhân vật do máy điều khiển | Hai người, mỗi người một máy tính |
 | **2v2** | Bạn và một đồng đội máy đấu với hai đối thủ máy | Từ 2 tới 4 người, chỗ còn trống do máy đánh |
 
-Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân vật](#năm-nhân-vật). Nhân vật bạn điều khiển chỉ khác nhau ở vẻ ngoài: ai cũng chạy và đánh như nhau, nên chọn người nào cũng công bằng.
+Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân vật](#năm-nhân-vật-và-skill). Ai cũng chạy và đánh như nhau, chỉ khác nhau ở skill. Đấu với máy thì chọn thêm [độ khó](#độ-khó-của-máy). Không thích skill thì tắt được, lúc đó mọi nhân vật giống hệt nhau.
 
 ![Đánh đôi](anh/danh-doi.jpg)
 
@@ -71,7 +73,8 @@ Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân
 
 **Nên biết**
 - Ở 2v2, bấm vào chỗ đang do máy giữ để đổi chỗ. Hai ô xanh là một đội, hai ô đỏ là đội kia.
-- Trong một phòng không ai trùng nhân vật. Vào sau mà trùng thì game đổi sang người còn trống.
+- Nhiều người chọn cùng một nhân vật được. Trong phòng, bấm vào ô của mình để đổi nhân vật.
+- Chủ phòng quyết bật hay tắt skill và độ khó của máy (ở 2v2), cả phòng cùng thấy.
 - Trận chạy trên máy của chủ phòng. Chủ phòng phải để tab game mở và đang hiện; chủ phòng thoát thì phòng đóng.
 - Chỉ chủ phòng tạm dừng được, bấm **Chơi lại** được và đưa cả phòng về màn chờ được.
 - Khách thoát giữa trận thì máy đánh thay. ID còn dùng được, nên khách vào lại được.
@@ -89,6 +92,7 @@ Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân
 | Giữ chuột trái rồi thả | Đánh mạnh. Giữ 0,8 giây là đủ lực |
 | Nhấn chuột phải | Lốp: đưa bóng cao qua đầu |
 | Nhấn hoặc giữ chuột trái khi tới lượt giao | Giao an toàn, hoặc giao mạnh |
+| `E` | Dùng skill của nhân vật |
 | Bấm chuột khi vừa hết pha | Bỏ qua thời gian chờ |
 | `Esc` | Tạm dừng. Chuyển sang tab khác game cũng tự dừng |
 | `M` | Bật, tắt tiếng |
@@ -110,6 +114,10 @@ Chế độ nào cũng được chọn nhân vật của mình trong [năm nhân
 | Thanh cạnh nhân vật | Lực đang giữ |
 | Chữ cạnh nhân vật sau cú đánh | Lý do chính khiến cú đó kém chính xác |
 | Chấm vàng trên bảng điểm | Bên đang giao bóng |
+| Ô có chữ E bên trái màn hình | Skill của bạn: đang hồi còn mấy giây, dùng được, hoặc đang có tác dụng |
+| Hào quang vàng quanh người | Đang được Trò chơi ngàn năm tăng sức |
+| Hào quang tím quanh người | Đang bị lãnh địa làm yếu đi |
+| Dấu ! trên đầu | Đang bị sủa cho đứng khựng |
 
 ## Luật
 
@@ -170,47 +178,72 @@ Bóng luôn nhắm vào chỗ bạn ngắm, rồi cộng thêm sai số. Bạn c
 | Bóng tới quá nhanh | Lùi ra sau, hoặc đừng trả bóng bổng cho đối thủ đập |
 | Giao quá mạnh | Giữ nút ngắn hơn khi giao |
 
-## Năm nhân vật
+## Năm nhân vật và skill
 
 ![Chọn nhân vật](anh/chon-nhan-vat.jpg)
 
-Khi máy điều khiển, mỗi người có một lối chơi và một mức khó riêng:
+Năm nhân vật có chỉ số y như nhau. Mỗi người có một skill riêng, bấm `E` để dùng. Skill càng mạnh thì hồi càng lâu.
 
-| | Phú Bình Định (Dễ) | Lộc Vua Gacha (Vừa) | Six Cau (Khó) | ThinCao (Trùm) |
+| Nhân vật | Chú thích trong game | Skill | Tác dụng | Hồi chiêu |
 | --- | --- | --- | --- | --- |
-| Biệt danh | | | Trùm thịt chó | ThinOSU |
-| Chú thích trong game | Gáy to, đánh gà | Gacha đến chết | Tâm theo thánh, mồm theo chó | Tôi cằm nhọn 1 mình |
-| Lối chơi | Mới tập, đánh bừa | Đỡ dai, hay lốp | Dink kiên nhẫn, theo lên lưới rồi đập | Đánh đủ kiểu, có hai phase |
-| Phản xạ | 0,34 giây | 0,26 giây | 0,19 giây | 0,19 giây, phase 2 còn 0,16 giây |
-| Tốc độ chạy so với bạn | 74% | 100% | 100% | 100%, phase 2 là 108% |
-| Sai số so với bạn | 3,2 lần | 2,1 lần | 1,6 lần | 1,6 lần, phase 2 còn 1,35 lần |
-| Đoán bài của bạn | Hầu như không | Có | Có | Có, phase 2 đoán giỏi nhất |
-| Điểm yếu | Chạy chậm, hay nhìn nhầm chỗ bóng rơi | Ít lên lưới, hay lốp nên cho bạn cơ hội đập | Hay áp lưới nên có thể bị lốp qua đầu | Hãy lấy điểm ở phase 1 |
+| **Phú Bình Định** | Gáy to, đánh gà | Bành trướng lãnh địa | Kéo một đối thủ sang thế giới khác đấu tay đôi trong một pha. Trong đó họ chạy chậm còn 68% và sai số gấp 1,9 lần | 55 giây |
+| **Lộc Vua Gacha** | Gacha đến chết | Gacha ra Rimuru | Bấm điện thoại quay gacha, dính Rimuru và quay ngược thời gian về đầu pha. Vừa mất điểm thì điểm đó được trả lại | 90 giây |
+| **Six Cau** (trùm thịt chó) | Tâm theo thánh, mồm theo chó | Mồm theo chó | Sủa một tràng, cả đội bên kia đứng khựng 0,6 giây và mất cú đang chuẩn bị | 40 giây |
+| **ThinCao** (ThinOSU) | Tôi cằm nhọn 1 mình | Sương mù | Sương phủ kín lưới 8 giây. Đối thủ không thấy bóng cho tới khi bóng bay ra khỏi sương | 72 giây |
+| **dungGay** | Chủ nhân Trò chơi ngàn năm | Trò chơi ngàn năm | Chạy nhanh hơn 35% và gần như không đánh lệch trong 10 giây. Hết giờ giữa pha thì còn giữ tới hết pha | 60 giây |
 
-**Tân Binh** là nhân vật mặc định của bạn. Bạn chọn người khác thì Tân Binh cũng có thể làm đối thủ hoặc đồng đội, ở mức Dễ.
+| | |
+| --- | --- |
+| ![Bành trướng lãnh địa](anh/skill-lanh-dia.jpg) | ![Gacha ra Rimuru](anh/skill-gacha.jpg) |
+| ![Mồm theo chó](anh/skill-sua.jpg) | ![Sương mù](anh/skill-suong-mu.jpg) |
+| ![Trò chơi ngàn năm](anh/skill-ngan-nam.jpg) | ![Trong lãnh địa](anh/trong-lanh-dia.jpg) |
 
-**Phase 2 của ThinCao.** Khi một trong hai bên được 6 điểm, ThinCao đeo Trò chơi ngàn năm: trời tối lại, phản xạ nhanh hơn, đánh mạnh và chuẩn hơn cho tới hết trận. Nếu người đang chơi chọn ThinCao thì cảnh này vẫn diễn, nhưng nhân vật của người đó không mạnh thêm.
+**Khi nào dùng được**
+- **Lãnh địa** mở ở đầu pha. Bấm giữa pha thì game giữ lệnh, tới pha sau mới mở. Ở 2v2, rê dấu ngắm về phía đối thủ nào thì bắt người đó. Trong lúc đấu tay đôi, hai người còn lại đứng ngoài.
+- **Gacha** dùng khi bóng đang đánh thì đánh lại pha đó, dùng khi vừa mất điểm thì lấy lại điểm đó. Dùng được cho tới khi pha sau bắt đầu.
+- **Mồm theo chó** chỉ dùng được khi bóng đang đánh. Hợp nhất là lúc bóng đang bay sang sân bên kia.
+- **Sương mù** và **Trò chơi ngàn năm** dùng lúc nào cũng được. Thời gian tác dụng chỉ trôi khi bóng đang đánh.
 
-![Phase 2](anh/phase-2.jpg)
+**Hồi chiêu**
+- Đầu trận, mọi skill đã hồi sẵn một nửa.
+- Cầm bóng không giao quá 3 giây thì skill ngừng hồi, để không ai câu giờ.
+- Lúc ra chiêu cả sân đứng yên, nên không ai mất điểm vì cảnh diễn.
 
-Máy dùng cùng cách điều khiển và cùng luật vật lý với bạn: cũng phải chạy, ngắm, giữ nút, và cũng phạm lỗi kitchen.
+**Bật, tắt skill** ở màn chọn độ khó, trong **Cài đặt** (cả lúc đang tạm dừng, có tác dụng ngay), hoặc trong phòng. Chơi online thì chủ phòng chỉnh.
 
-Tỉ lệ thắng từng pha ở 1v1, đo bằng người chơi giả lập nên chỉ để tham khảo:
+## Độ khó của máy
 
-| Người chơi | Dễ | Vừa | Khó | Trùm |
-| --- | --- | --- | --- | --- |
-| Mới chơi | khoảng 50% | khoảng 20% | khoảng 10% | khoảng 10% |
-| Trung bình | 85% | 60% | 15% | 20% |
-| Giỏi | 99% | 95% | 45% | 45%, riêng phase 2 là 30% |
+Độ khó chỉ áp dụng cho người do máy điều khiển, nhân vật nào cũng vậy:
+
+| | Dễ | Vừa | Khó |
+| --- | --- | --- | --- |
+| Lối chơi | Chạy chậm, hay đánh hỏng | Đỡ dai, thỉnh thoảng mới nhắm chỗ trống | Lên lưới chờ đập, luôn tìm chỗ trống |
+| Phản xạ | 0,34 giây | 0,26 giây | 0,19 giây |
+| Tốc độ chạy so với bạn | 74% | 100% | 100% |
+| Sai số so với bạn | 3,2 lần | 2,1 lần | 1,6 lần |
+| Đoán bài của bạn | Hầu như không | Có | Có |
+| Điểm yếu | Chạy chậm, hay nhìn nhầm chỗ bóng rơi | Hay lốp nên cho bạn cơ hội đập | Hay áp lưới nên có thể bị lốp qua đầu |
+
+Máy dùng cùng cách điều khiển và cùng luật vật lý với bạn: cũng phải chạy, ngắm, giữ nút, bấm skill, và cũng phạm lỗi kitchen.
+
+Tỉ lệ thắng từng pha ở 1v1 khi tắt skill, đo bằng người chơi giả lập nên chỉ để tham khảo:
+
+| Người chơi | Dễ | Vừa | Khó |
+| --- | --- | --- | --- |
+| Mới chơi | khoảng 40% | khoảng 15% | khoảng 10% |
+| Trung bình | 90% | 55% | 20% |
+| Giỏi | gần 100% | 95% | 55% |
 
 ## Mẹo để thắng
 
 - **Đánh xong thì về giữa sân ngay.** Tới sớm và đứng vững thì cú sau chính xác hơn nhiều.
 - **Thấy vòng đỏ thì đừng đánh.** Chạm vào bóng sắp ra ngoài là cứu điểm cho đối thủ.
 - **Dink cho tới khi đối thủ trả bổng, rồi mới đập.** Máy dink lâu cũng mất kiên nhẫn và đánh ẩu dần.
-- **Đừng lúc nào cũng giữ hết lực.** Lối chơi đó thua Six Cau.
+- **Đừng lúc nào cũng giữ hết lực.** Lối chơi đó thua máy mức Khó.
 - **2v2: giữ nửa sân của mình.** Vòng xanh dương nhạt là bóng của đồng đội, cứ lo về chỗ.
-- **Đổi góc liên tục.** Lộc, Six Cau và ThinCao nhớ nếu bạn cứ đánh sâu vào góc, rồi đón trước.
+- **Đổi góc liên tục.** Máy từ mức Vừa trở lên nhớ nếu bạn cứ đánh sâu vào góc, rồi đón trước.
+- **Để dành skill cho điểm quan trọng.** Gacha giữ tới lúc bên kia sắp thắng là đáng giá nhất.
+- **Gặp sương mù thì lùi về giữa sân.** Bóng ló ra khỏi sương vẫn còn đủ thời gian để đỡ.
 - **Dừng hẳn trước vạch kitchen rồi mới vô-lê.** Nhân vật có đà, buông phím vẫn trượt thêm một đoạn.
 
 ## Cài đặt và xử lý trục trặc
@@ -218,6 +251,7 @@ Tỉ lệ thắng từng pha ở 1v1, đo bằng người chơi giả lập nên
 Nút **Cài đặt** có ở trang chủ và lúc tạm dừng.
 
 - **Âm thanh:** bật hoặc tắt.
+- **Skill:** bật hoặc tắt.
 - **Đồ họa:** Tự động, Cao, Vừa, Thấp, Rất thấp. Chế độ Tự động hạ hình khi máy chậm và nâng lại khi chạy mượt.
 
 | Trục trặc | Cách xử lý |
@@ -271,12 +305,13 @@ Vite, TypeScript thuần, [three.js](https://threejs.org) và [PeerJS](https://p
 index.html        khung trang, kiểu chữ, menu, hộp thoại
 src/
   main.ts         vòng lặp chính, nối các phần lại với nhau
-  constants.ts    mọi con số chỉnh được: sân, vật lý, cú đánh, năm nhân vật
+  constants.ts    mọi con số chỉnh được: sân, vật lý, cú đánh, độ khó, nhân vật, skill
   input.ts        bàn phím và chuột -> ý định (Intent)
   ai.ts           máy -> ý định (Intent)
   player.ts       chạy, chuẩn bị cú đánh, chạm bóng, sai số
   physics.ts      bóng bay, nảy, chạm lưới, tính cú đánh, số ngẫu nhiên có seed
-  rules.ts        giao bóng, lỗi, điểm số, thắng thua, phase 2
+  rules.ts        giao bóng, lỗi, điểm số, thắng thua, ra chiêu
+  skills.ts       khi nào dùng được skill, tác dụng, hồi chiêu
   online.ts       trận qua mạng: gửi gì, đoán trước ra sao, chỗ ngồi trong phòng
   net.ts          tạo phòng, vào phòng, truyền dữ liệu (PeerJS)
   scene.ts        ánh sáng, máy quay, dấu trên sân, vẽ từng khung hình
@@ -284,6 +319,7 @@ src/
   characters.ts   nhân vật, vợt, quần áo
   stroke.ts       tư thế và động tác vung vợt
   effects.ts      vệt bóng, tia lửa, vòng nảy
+  magic.ts        cảnh của skill: lãnh địa, sương mù, hào quang
   quality.ts      tự chọn mức đồ họa theo độ mượt
   audio.ts        phát tiếng đúng lúc
   synth.ts        tạo mọi âm thanh bằng code
@@ -308,22 +344,25 @@ input.ts ─┐
 ai.ts ────┘
 ```
 
-- **Người, máy và bạn bè như nhau.** `input.ts`, `ai.ts` và dữ liệu từ mạng cùng tạo ra một kiểu `Intent` gồm hướng chạy, điểm ngắm và hai nút chuột.
+- **Người, máy và bạn bè như nhau.** `input.ts`, `ai.ts` và dữ liệu từ mạng cùng tạo ra một kiểu `Intent` gồm hướng chạy, điểm ngắm, hai nút chuột và nút skill.
 - **Bước cố định.** Mô phỏng chạy 240 bước mỗi giây, tách khỏi tốc độ khung hình, nên máy nhanh hay chậm thì bóng vẫn bay như nhau.
 - **Lặp lại được.** Mọi ngẫu nhiên trong trận đi qua một hàm có seed. Cùng seed và cùng thao tác thì ra cùng kết quả.
-- **Tách khỏi phần vẽ.** `physics`, `player`, `ai`, `rules` không dùng three.js nên kiểm thử được mà không cần trình duyệt.
+- **Tách khỏi phần vẽ.** `physics`, `player`, `ai`, `skills`, `rules` không dùng three.js nên kiểm thử được mà không cần trình duyệt.
 
 Trạng thái trận chỉ đổi trong `rules.ts`:
 
 ```mermaid
 stateDiagram-v2
   [*] --> menu
-  menu --> serve: chọn đối thủ
+  menu --> serve: chọn xong
   serve --> rally: giao bóng
   rally --> point: có lỗi
   point --> serve: chưa ai thắng
-  point --> awaken: có ThinCao, một bên vừa tới 6 điểm
-  awaken --> serve: đeo xong
+  serve --> skill: ra chiêu
+  rally --> skill: ra chiêu
+  point --> skill: ra chiêu
+  skill --> serve: đánh lại pha hoặc pha mới
+  skill --> rally: đánh tiếp
   point --> win: bạn đủ điểm
   point --> lose: máy đủ điểm
   win --> serve: chơi lại
@@ -336,17 +375,19 @@ stateDiagram-v2
 
 **Cú đánh.** Game tính vận tốc để bóng rơi đúng điểm ngắm sau một khoảng thời gian tùy loại cú, nâng nhẹ đường bóng nếu sắp vướng lưới, rồi cộng sai số. Phần nâng này có giới hạn, nên bóng thấp đánh hết lực vẫn vướng lưới.
 
-**Máy.** Chờ hết thời gian phản xạ, đoán đường bóng, chọn chỗ đón, chọn cú rồi bấm nút. Các nhân vật chỉ khác nhau ở các con số trong `LEVELS`. Ở 2v2, hai người cùng đội chia bóng theo ai tới chỗ đón dễ hơn (`claim` trong `ai.ts`).
+**Máy.** Chờ hết thời gian phản xạ, đoán đường bóng, chọn chỗ đón, chọn cú rồi bấm nút. Các mức khó chỉ khác nhau ở các con số trong `LEVELS`. Ở 2v2, hai người cùng đội chia bóng theo ai tới chỗ đón dễ hơn (`claim` trong `ai.ts`).
+
+**Skill.** Mỗi skill là một dòng số trong `SKILLS`. Ra chiêu thì trận sang trạng thái `skill`, cả sân đứng yên cho tới hết cảnh. Gacha giữ lại tỉ số và người giao của pha đang đánh lẫn pha vừa xong để dựng lại đúng pha đó; đoạn tua ngược trên màn hình là phát lại vị trí đã ghi.
 
 **Online.** Trình duyệt của chủ phòng chạy trận thật. Khách gửi `Intent` lên và nhận trạng thái trận về 30 lần mỗi giây. Vì mô phỏng lặp lại được, máy khách chạy tiếp từ trạng thái vừa nhận tới hiện tại bằng đúng bộ luật đó, nên khách bấm là thấy nhân vật mình chạy và đánh ngay dù mạng trễ. Cú đánh của người khác thì phải chờ tin mới biết, nên máy khách vẽ họ trễ đúng bằng độ trễ mạng, và cho bóng chạy chậm lại một chút khi bay về phía họ, nhanh lên một chút khi bay về phía mình. Nhờ vậy bóng không nhảy chỗ. Người chơi nào cũng thấy mình ở nửa sân gần: `seenFrom` trong `online.ts` xoay trận theo chỗ ngồi.
 
 ## Chỉnh số
 
-Thêm `?debug` vào cuối địa chỉ để mở bảng chỉnh trực tiếp khi đang chơi, ví dụ https://dung-pickle-ball.vercel.app/?debug. Bảng có vật lý bóng, cú đánh, sai số, di chuyển và từng đối thủ.
+Thêm `?debug` vào cuối địa chỉ để mở bảng chỉnh trực tiếp khi đang chơi, ví dụ https://dung-pickle-ball.vercel.app/?debug. Bảng có vật lý bóng, cú đánh, sai số, di chuyển, từng mức khó và thời gian hồi của từng skill.
 
-Các số chỉnh ở đây mất khi tải lại trang. Muốn giữ thì bấm **Sao chép các số hiện tại**, sửa vào `C` và `LEVELS` trong `src/constants.ts`, rồi chạy `npm test`.
+Các số chỉnh ở đây mất khi tải lại trang. Muốn giữ thì bấm **Sao chép các số hiện tại**, sửa vào `C`, `LEVELS` và `SKILLS` trong `src/constants.ts`, rồi chạy `npm test`.
 
-Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho cả bạn lẫn máy, còn `LEVELS` chỉ áp dụng cho nhân vật do máy điều khiển:
+Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho cả bạn lẫn máy, còn `LEVELS` chỉ áp dụng cho người do máy điều khiển:
 
 | Số | Hiện tại | Tăng lên thì |
 | --- | --- | --- |
@@ -357,20 +398,23 @@ Vài số hay cần trong `src/constants.ts`. Các số trong `C` áp dụng cho
 | `C.popup` | 2 m/s | Bị ép thì bóng bổng hơn |
 | `LEVELS[…].reaction` | 0,19 tới 0,34 giây | Đối thủ phản xạ chậm hơn |
 | `LEVELS[…].error` | 1,6 tới 3,2 | Đối thủ đánh lệch nhiều hơn |
-| `PHASE2.score` | 6 | ThinCao vào phase 2 muộn hơn |
+| `SKILLS.….cool` | 40 tới 90 giây | Skill hồi lâu hơn |
+| `SKILLS.….last` | tùy skill | Tác dụng lâu hơn |
+| `BUFF`, `NERF` | tốc độ ×1,35 và ×0,68 | Trò chơi ngàn năm mạnh hơn, lãnh địa làm yếu ít hơn |
 | `WIN.score` | 11 | Trận dài hơn |
 
 Chơi online thì mọi người phải dùng cùng một bộ số. Đổi số rồi đưa lên web thì tăng `VERSION` trong `src/net.ts`, để người còn mở bản cũ được nhắc tải lại.
 
 ## Kiểm thử
 
-`npm test` chạy 34 bài kiểm tra trong khoảng 15 giây:
+`npm test` chạy 43 bài kiểm tra trong khoảng 20 giây:
 
 - **Vật lý:** độ nảy đúng chuẩn, bóng không xuyên lưới, cú đánh rơi gần điểm ngắm.
 - **Điều khiển:** nhấn nhanh, giữ, chuột phải ra đúng cú; một lần bấm chỉ tính một cú.
 - **Luật:** giao bóng, hai lần nảy, kitchen, chạm vạch, điều kiện thắng.
-- **2v2 và phase 2:** thứ tự giao và đỡ, chia bóng, trận nào cũng kết thúc, ThinCao mạnh lên đúng lúc.
-- **Online:** khách ở mọi chỗ đánh được khi mạng trễ 60 ms mỗi chiều, bóng không nhảy chỗ, hai bên khớp tỉ số, mạng khựng xong thì hết trễ, gói dữ liệu hỏng bị loại, đổi chỗ và rời phòng.
+- **2v2:** thứ tự giao và đỡ, chia bóng, trận nào cũng kết thúc.
+- **Skill:** từng skill có đúng tác dụng, hồi xong mới dùng lại được, tắt thì không ai dùng được, gacha trả đúng điểm và người giao.
+- **Online:** khách ở mọi chỗ đánh được khi mạng trễ 60 ms mỗi chiều, bóng không nhảy chỗ, hai bên khớp tỉ số, mạng khựng xong thì hết trễ, gói dữ liệu hỏng bị loại, chọn trùng nhân vật, đổi chỗ, rời phòng, khách ra chiêu thì hai bên vẫn khớp.
 - **Đồ họa:** tự hạ và nâng mức hình.
 - **Cân bằng:** cho máy đấu máy để chắc rằng mức khó hơn thật sự khó hơn, dink kiên nhẫn và đánh mạnh đúng lúc đều thắng được, còn lúc nào cũng đánh hết lực thì thua mức Khó.
 
@@ -404,7 +448,7 @@ Màu áo, kính, kiểu tóc, dáng người, và việc mặc sơ mi hay áo ph
 - Chỉ chơi được bằng chuột và bàn phím.
 - Không lưu kết quả hay cài đặt giữa các lần mở.
 - Chưa có độ xoáy và nhạc nền.
-- Độ khó mới cân bằng bằng người chơi giả lập, chưa đo với người thật.
+- Độ khó và thời gian hồi chiêu mới cân bằng bằng máy đấu máy, chưa đo với người thật.
 - Tòa nhà mô phỏng theo một ảnh trên vnuk.udn.vn. Phần sân, cây và dãy lớp học là phỏng đoán.
 
 ## Nguồn và giấy phép

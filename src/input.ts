@@ -10,7 +10,7 @@ const MOVE: Record<string, [number, number]> = {
 export function createInput(area: HTMLElement) {
   const intent = makeIntent(0);
   const keys = new Set<string>();
-  const queue: { time: number; button: 'hold' | 'lob'; down: boolean }[] = [];
+  const queue: { time: number; button: 'hold' | 'lob' | 'skill'; down: boolean }[] = [];
 
   const steer = () => {
     const move: Point = { x: 0, z: 0 };
@@ -21,12 +21,14 @@ export function createInput(area: HTMLElement) {
     intent.move = { x: clamp(move.x, -1, 1), z: clamp(move.z, -1, 1) };
   };
   addEventListener('keydown', (e) => {
+    if (e.code === 'KeyE' && !e.repeat) queue.push({ time: e.timeStamp, button: 'skill', down: true });
     if (!(e.code in MOVE)) return;
     e.preventDefault();
     keys.add(e.code);
     steer();
   });
   addEventListener('keyup', (e) => {
+    if (e.code === 'KeyE') queue.push({ time: e.timeStamp, button: 'skill', down: false });
     keys.delete(e.code);
     steer();
   });
@@ -45,7 +47,7 @@ export function createInput(area: HTMLElement) {
 
   return {
     intent,
-    /** Áp dụng nút chuột theo đúng lúc bấm, mỗi bước một lần, nên máy chậm vẫn phân biệt được nhấn nhanh và giữ. */
+    /** Áp dụng nút bấm theo đúng lúc bấm, mỗi bước một lần, nên máy chậm vẫn phân biệt được nhấn nhanh và giữ. */
     advance(time: number) {
       if (queue.length && queue[0].time <= time) {
         const { button, down } = queue.shift()!;
@@ -56,7 +58,7 @@ export function createInput(area: HTMLElement) {
       keys.clear();
       queue.length = 0;
       steer();
-      intent.hold = intent.lob = false;
+      intent.hold = intent.lob = intent.skill = false;
     },
   };
 }

@@ -1,15 +1,17 @@
 import Peer, { type DataConnection } from 'peerjs';
-import { cleanSpans, HOST, join, leave, openRoom, sit, type Seat, type Snapshot, type Span } from './online.ts';
+import { change, cleanSpans, HOST, join, leave, openRoom, sit, type Seat, type Snapshot, type Span } from './online.ts';
 
 /** Phòng chơi: hai trình duyệt nối thẳng với nhau (WebRTC). Máy chủ công cộng của PeerJS chỉ giúp tìm nhau theo ID phòng. */
-const VERSION = 2; // tăng khi đổi dữ liệu gửi qua mạng, để hai bản khác nhau không chơi chung
+const VERSION = 3; // tăng khi đổi dữ liệu gửi qua mạng, để hai bản khác nhau không chơi chung
 const PREFIX = 'dung-pickle-ball-';
 const WAIT = 15000; // ms, quá lâu không vào được thì báo
 
+/** Chủ phòng chọn cho cả phòng. level: sức của máy ở các chỗ trống. */
+export type Terms = { skills: boolean; level: number };
 /** me: chỗ của mình trong seats. playing: đang đấu, không phải màn chờ. */
-export type Room = { code: string; seats: Seat[]; me: number; playing: boolean };
-type ToHost = { t: 'hi'; v: number; who: number } | { t: 'sit'; to: number } | { t: 'wish'; spans: Span[] };
-type ToGuest = { t: 'room'; seats: Seat[]; me: number; playing: boolean } | { t: 'state'; state: Snapshot } | { t: 'no'; why: string };
+export type Room = { code: string; seats: Seat[]; me: number; playing: boolean; terms: Terms };
+type ToHost = { t: 'hi'; v: number; who: number } | { t: 'sit'; to: number } | { t: 'who'; who: number } | { t: 'wish'; spans: Span[] };
+type ToGuest = { t: 'room'; seats: Seat[]; me: number; playing: boolean; terms: Terms } | { t: 'state'; state: Snapshot } | { t: 'no'; why: string };
 
 export type NetEvents = {
   /** Phòng vừa đổi: có người vào, ra, đổi chỗ, hoặc bắt đầu và kết thúc trận. */
@@ -44,10 +46,10 @@ export function createNet(on: NetEvents) {
   }
   const send = (c: DataConnection, m: ToGuest) => c.open && c.send(m);
   /** Chủ phòng: đổi chỗ ngồi rồi báo cho cả phòng. */
-  function arrange(seats: Seat[], playing = room?.playing ?? false) {
-    if (!room) return;
-    room = { ...room, seats, playing, me: seats.findIndex((s) => s.owner === HOST) };
-    for (const c of guests) send(c, { t: 'room', seats, playing, me: seats.findIndex((s) => s.owner === c.peer) });
+  function arrange(seats: Seat[], playing = room?.playing ?? false, terms = room?.terms) {
+    if (!room || !terms) return;
+    room = { ...room, seats, playing, terms, me: seats.findIndex((s) => s.owner === HOST) };
+    for (const c of guests) send(c, { t: 'room', seats, playing, terms, me: seats.findIndex((s) => s.owner === c.peer) });
     on.room(room);
   }
 
@@ -73,24 +75,25 @@ export function createNet(on: NetEvents) {
         arrange(seats);
       } else if (!guests.includes(c)) return;
       else if (m.t === 'sit') arrange(sit(room.seats, c.peer, Number(m.to)));
+      else if (m.t === 'who' && !room.playing) arrange(change(room.seats, c.peer, Number(m.who)));
       else if (m.t === 'wish') on.wish(c.peer, cleanSpans(m.spans));
     });
   }
 
   return {
-    create(pair: boolean, who: number, tries = 3) {
+    create(pair: boolean, who: number, terms: Terms, tries = 3) {
       close();
       const code = String(Math.floor(100000 + Math.random() * 900000));
       const mine = (peer = new Peer(PREFIX + code));
       mine.on('open', () => {
         if (peer !== mine) return;
-        room = { code, seats: openRoom(pair, who), me: 0, playing: false };
+        room = { code, seats: openRoom(pair, who), me: 0, playing: false, terms };
         on.room(room);
       });
       mine.on('connection', greet);
       mine.on('error', (e) => {
         if (peer !== mine) return;
-        if (e.type === 'unavailable-id' && tries > 0) this.create(pair, who, tries - 1);
+        if (e.type === 'unavailable-id' && tries > 0) this.create(pair, who, terms, tries - 1);
         else if (!room) close(WHY[e.type] ?? LOST);
       });
       // Mất máy chủ tìm phòng thì người đang chơi vẫn chơi tiếp; nối lại để người mới còn vào được.
@@ -112,7 +115,7 @@ export function createNet(on: NetEvents) {
           else if (m.t === 'state') on.state(m.state);
           else if (m.t === 'room') {
             clearTimeout(timer);
-            room = { code, seats: m.seats, me: m.me, playing: m.playing };
+            room = { code, seats: m.seats, me: m.me, playing: m.playing, terms: m.terms };
             on.room(room);
           }
         });
@@ -124,6 +127,13 @@ export function createNet(on: NetEvents) {
       if (host) host.send({ t: 'sit', to } satisfies ToHost);
       else if (room) arrange(sit(room.seats, HOST, to));
     },
+    /** Đổi nhân vật của mình. */
+    pick(who: number) {
+      if (host) host.send({ t: 'who', who } satisfies ToHost);
+      else if (room) arrange(change(room.seats, HOST, who));
+    },
+    /** Chủ phòng đổi luật của phòng. */
+    setTerms: (terms: Terms) => room && !host && arrange(room.seats, room.playing, terms),
     sendState(owner: string, state: Snapshot) {
       const c = guests.find((g) => g.peer === owner);
       // Mạng nghẽn thì bỏ bớt gói cũ thay vì dồn lại.
